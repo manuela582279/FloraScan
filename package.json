@@ -1,0 +1,16 @@
+{
+  "name": "flora-scan-early",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Flora Scan Early prototype with local SQLite authentication",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0"
+  }
+}

@@ -1,0 +1,420 @@
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const { promisify } = require('node:util');
+const Database = require('better-sqlite3');
+
+const scrypt = promisify(crypto.scrypt);
+const SESSION_COOKIE = 'flora_scan_session';
+const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_REQUEST_BYTES = 10 * 1024;
+const PASSWORD_BYTES = 64;
+const PASSWORD_OPTIONS = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+const DUMMY_SALT = Buffer.alloc(16, 0x5a);
+const DUMMY_PASSWORD_HASH = crypto.scryptSync(
+  'invalid-account-password',
+  DUMMY_SALT,
+  PASSWORD_BYTES,
+  PASSWORD_OPTIONS
+);
+const PUBLIC_FILES = new Map([
+  ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/index.html', ['index.html', 'text/html; charset=utf-8']],
+  ['/css/styles.css', ['css/styles.css', 'text/css; charset=utf-8']],
+  ['/js/auth.js', ['js/auth.js', 'text/javascript; charset=utf-8']],
+  ['/js/interface.js', ['js/interface.js', 'text/javascript; charset=utf-8']],
+  ['/js/dashboard.js', ['js/dashboard.js', 'text/javascript; charset=utf-8']],
+  ['/js/device.js', ['js/device.js', 'text/javascript; charset=utf-8']]
+]);
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function createDatabase(dbPath) {
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const db = new Database(dbPath);
+  db.exec(`
+    PRAGMA foreign_keys = ON;
+    PRAGMA journal_mode = WAL;
+    PRAGMA busy_timeout = 5000;
+
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY,
+      name TEXT NOT NULL CHECK (length(name) BETWEEN 2 AND 100),
+      email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+      password_salt TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS devices (
+      device_id TEXT PRIMARY KEY COLLATE NOCASE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS sessions_expires_at_idx
+      ON sessions(expires_at);
+  `);
+  db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
+  return db;
+}
+
+function sendJson(response, status, body, headers = {}) {
+  response.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    ...headers
+  });
+  response.end(JSON.stringify(body));
+}
+
+function getCookies(request) {
+  return Object.fromEntries(
+    (request.headers.cookie || '')
+      .split(';')
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .map((part) => {
+        const separator = part.indexOf('=');
+        return separator === -1
+          ? [part, '']
+          : [part.slice(0, separator), part.slice(separator + 1)];
+      })
+  );
+}
+
+function sessionCookie(token, request) {
+  const secure = process.env.NODE_ENV === 'production' || Boolean(request.socket.encrypted);
+  return [
+    `${SESSION_COOKIE}=${token}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${Math.floor(SESSION_DURATION_MS / 1000)}`,
+    secure ? 'Secure' : ''
+  ].filter(Boolean).join('; ');
+}
+
+function expiredSessionCookie(request) {
+  const secure = process.env.NODE_ENV === 'production' || Boolean(request.socket.encrypted);
+  return [
+    `${SESSION_COOKIE}=`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=0',
+    secure ? 'Secure' : ''
+  ].filter(Boolean).join('; ');
+}
+
+function checkRateLimit(request, rateLimits, now) {
+  const key = `${request.socket.remoteAddress || 'unknown'}:${new URL(request.url, 'http://localhost').pathname}`;
+  const current = rateLimits.get(key);
+  if (!current || now - current.startedAt >= 15 * 60 * 1000) {
+    rateLimits.set(key, { startedAt: now, count: 1 });
+    return;
+  }
+  if (current.count >= 12) {
+    throw new HttpError(429, 'Muitas tentativas. Aguarde alguns minutos e tente novamente.');
+  }
+  current.count += 1;
+}
+
+async function readJson(request) {
+  if (!String(request.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
+    throw new HttpError(415, 'Envie os dados no formato JSON.');
+  }
+  if (Number(request.headers['content-length'] || 0) > MAX_REQUEST_BYTES) {
+    throw new HttpError(413, 'A solicitação excede o tamanho permitido.');
+  }
+
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of request) {
+    length += chunk.length;
+    if (length > MAX_REQUEST_BYTES) {
+      throw new HttpError(413, 'A solicitação excede o tamanho permitido.');
+    }
+    chunks.push(chunk);
+  }
+
+  try {
+    const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw new Error('Expected a JSON object');
+    }
+    return body;
+  } catch {
+    throw new HttpError(400, 'Os dados enviados são inválidos.');
+  }
+}
+
+function validateCredentials(body, registering) {
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new HttpError(400, 'Informe um endereço de e-mail válido.');
+  }
+  if (password.length < 8 || password.length > 128) {
+    throw new HttpError(400, 'A senha deve ter entre 8 e 128 caracteres.');
+  }
+
+  if (!registering) return { email, password };
+
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const deviceId = typeof body.deviceId === 'string' ? body.deviceId.trim() : '';
+  if (name.length < 2 || name.length > 100) {
+    throw new HttpError(400, 'Informe seu nome (de 2 a 100 caracteres).');
+  }
+  if (deviceId.length < 3 || deviceId.length > 128) {
+    throw new HttpError(400, 'Informe um ID de dispositivo válido.');
+  }
+  return { email, password, name, deviceId };
+}
+
+async function hashPassword(password, salt) {
+  return scrypt(password, salt, PASSWORD_BYTES, PASSWORD_OPTIONS);
+}
+
+function createApplication(options = {}) {
+  const root = path.resolve(__dirname, '..');
+  const dbPath = options.dbPath || process.env.FLORASCAN_DB_PATH ||
+    path.join(root, 'data', 'florascan.sqlite');
+  const db = createDatabase(dbPath);
+  const rateLimits = new Map();
+
+  function getCurrentUser(request) {
+    const token = getCookies(request)[SESSION_COOKIE];
+    if (!token || !/^[A-Za-z0-9_-]{40,60}$/.test(token)) return null;
+
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const session = db.prepare(`
+      SELECT users.id, users.name, users.email, devices.device_id
+      FROM sessions
+      JOIN users ON users.id = sessions.user_id
+      LEFT JOIN devices ON devices.user_id = users.id
+      WHERE sessions.token_hash = ? AND sessions.expires_at > ?
+    `).get(tokenHash, Date.now());
+
+    if (!session) {
+      db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
+      return null;
+    }
+    return {
+      id: Number(session.id),
+      name: session.name,
+      email: session.email,
+      deviceId: session.device_id || null
+    };
+  }
+
+  async function createSession(userId, request, response) {
+    const token = crypto.randomBytes(32).toString('base64url');
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const now = Date.now();
+    db.prepare(`
+      INSERT INTO sessions (token_hash, user_id, expires_at, created_at)
+      VALUES (?, ?, ?, ?)
+    `).run(tokenHash, userId, now + SESSION_DURATION_MS, new Date(now).toISOString());
+    response.setHeader('Set-Cookie', sessionCookie(token, request));
+  }
+
+  async function register(body, request, response) {
+    const credentials = validateCredentials(body, true);
+    const salt = crypto.randomBytes(16);
+    const passwordHash = await hashPassword(credentials.password, salt);
+    const createdAt = new Date().toISOString();
+    let userId;
+
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = db.prepare(`
+        INSERT INTO users (name, email, password_salt, password_hash, created_at)
+        VALUES (?, ?, ?, ?, ?)
+      `).run(
+        credentials.name,
+        credentials.email,
+        salt.toString('hex'),
+        passwordHash.toString('hex'),
+        createdAt
+      );
+      userId = Number(result.lastInsertRowid);
+      db.prepare(`
+        INSERT INTO devices (device_id, user_id, created_at)
+        VALUES (?, ?, ?)
+      `).run(credentials.deviceId, userId, createdAt);
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      if (String(error.message).includes('UNIQUE constraint failed')) {
+        throw new HttpError(409, 'Este e-mail ou dispositivo já está vinculado a uma conta.');
+      }
+      throw error;
+    }
+
+    await createSession(userId, request, response);
+    return {
+      id: userId,
+      name: credentials.name,
+      email: credentials.email,
+      deviceId: credentials.deviceId
+    };
+  }
+
+  async function login(body, request, response) {
+    const credentials = validateCredentials(body, false);
+    const user = db.prepare(`
+      SELECT id, name, email, password_salt, password_hash
+      FROM users
+      WHERE email = ?
+    `).get(credentials.email);
+
+    const salt = user ? Buffer.from(user.password_salt, 'hex') : DUMMY_SALT;
+    const expectedHash = user
+      ? Buffer.from(user.password_hash, 'hex')
+      : DUMMY_PASSWORD_HASH;
+    const submittedHash = await hashPassword(credentials.password, salt);
+    const passwordMatches = submittedHash.length === expectedHash.length &&
+      crypto.timingSafeEqual(submittedHash, expectedHash);
+
+    if (!user || !passwordMatches) {
+      throw new HttpError(401, 'E-mail ou senha inválidos.');
+    }
+
+    await createSession(Number(user.id), request, response);
+    const device = db.prepare('SELECT device_id FROM devices WHERE user_id = ?').get(user.id);
+    return {
+      id: Number(user.id),
+      name: user.name,
+      email: user.email,
+      deviceId: device ? device.device_id : null
+    };
+  }
+
+  async function handleRequest(request, response) {
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('X-Frame-Options', 'DENY');
+    response.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    response.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; " +
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; " +
+      "img-src 'self' data: blob:; connect-src 'self'; media-src 'self' blob:; " +
+      "object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+    );
+
+    const url = new URL(request.url, 'http://localhost');
+    try {
+      if (url.pathname.startsWith('/api/')) {
+        if (url.pathname === '/api/auth/me' && request.method === 'GET') {
+          return sendJson(response, 200, { user: getCurrentUser(request) });
+        }
+
+        if (url.pathname === '/api/auth/logout' && request.method === 'POST') {
+          const token = getCookies(request)[SESSION_COOKIE];
+          if (token && /^[A-Za-z0-9_-]{40,60}$/.test(token)) {
+            const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+            db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
+          }
+          return sendJson(response, 200, { ok: true }, {
+            'Set-Cookie': expiredSessionCookie(request)
+          });
+        }
+
+        const authRoutes = new Map([
+          ['/api/auth/register', register],
+          ['/api/auth/login', login]
+        ]);
+        const authHandler = authRoutes.get(url.pathname);
+        if (!authHandler) return sendJson(response, 404, { error: 'Endpoint não encontrado.' });
+        if (request.method !== 'POST') {
+          return sendJson(response, 405, { error: 'Método não permitido.' }, { Allow: 'POST' });
+        }
+
+        checkRateLimit(request, rateLimits, Date.now());
+        const body = await readJson(request);
+        const user = await authHandler(body, request, response);
+        return sendJson(response, url.pathname.endsWith('/register') ? 201 : 200, { user });
+      }
+
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        return sendJson(response, 405, { error: 'Método não permitido.' }, { Allow: 'GET, HEAD' });
+      }
+      const publicFile = PUBLIC_FILES.get(url.pathname);
+      if (!publicFile) return sendJson(response, 404, { error: 'Página não encontrada.' });
+
+      const [relativePath, contentType] = publicFile;
+      const file = fs.readFileSync(path.join(root, relativePath));
+      response.writeHead(200, {
+        'Content-Type': contentType,
+        'Cache-Control': 'no-cache'
+      });
+      response.end(request.method === 'HEAD' ? undefined : file);
+    } catch (error) {
+      if (response.headersSent) {
+        response.destroy(error);
+        return;
+      }
+      if (error instanceof HttpError) {
+        return sendJson(response, error.status, { error: error.message });
+      }
+      if (String(error.message).includes('UNIQUE constraint failed')) {
+        return sendJson(response, 409, { error: 'Este e-mail ou dispositivo já está vinculado a uma conta.' });
+      }
+      console.error('Flora Scan request failed:', error);
+      return sendJson(response, 500, { error: 'Ocorreu um erro interno. Tente novamente.' });
+    }
+  }
+
+  const server = http.createServer((request, response) => {
+    handleRequest(request, response);
+  });
+
+  return {
+    server,
+    close() {
+      db.close();
+    }
+  };
+}
+
+if (require.main === module) {
+  const application = createApplication();
+  const port = Number(process.env.PORT || 4173);
+  const host = process.env.HOST || '127.0.0.1';
+
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error('PORT precisa ser um número entre 0 e 65535.');
+  }
+
+  application.server.listen(port, host, () => {
+    const address = application.server.address();
+    console.log(`Flora Scan disponível em http://${host}:${address.port}`);
+  });
+
+  function shutdown() {
+    application.server.close(() => {
+      application.close();
+      process.exit(0);
+    });
+  }
+
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
+}
+
+module.exports = { createApplication };
