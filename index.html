@@ -9,7 +9,7 @@
 </head>
 <body>
 <nav><div class="wrap"><a class="logo" href="#top"><i></i>Flora Scan Early</a>
-<div class="links"><a href="#como">Como funciona</a><a href="#sim">Simulador</a><a href="#specs">Specs</a><a class="btn o" href="#acesso">Acessar</a><a class="btn" href="#sim">Simular Teste</a></div></div></nav>
+<div class="links"><a href="#modelo">Modelo 3D</a><a href="#como">Como funciona</a><a href="#sim">Simulador</a><a href="#specs">Specs</a><a class="btn o" href="#acesso">Acessar</a><a class="btn" href="#sim">Simular Teste</a></div></div></nav>
 
 <header class="hero" id="top"><div class="wrap">
 <div>
@@ -17,18 +17,25 @@
 <h1>O futuro do monitoramento da tireoide <em>na sua mão</em></h1>
 <p class="lead">O Flora Scan Early mede biomarcadores salivares, como TSH, T3 e T4 livre, e acompanha a tendência da sua tireoide entre uma consulta e outra. Sem agulhas, sem fila, direto no app.</p>
 <div class="chips"><span>TSH</span><span>T3</span><span>T4 livre</span></div>
-<a class="btn" href="#acesso">Entrar ou cadastrar</a> <a class="btn o" href="#como">Como funciona</a>
+<a class="btn" href="#acesso">Entrar ou cadastrar</a> <a class="btn o" href="#modelo">Explorar modelo 3D</a>
+</div>
+</div></header>
+
+<section class="model-section" id="modelo"><div class="wrap">
+<div class="model-heading">
+<div><span class="badge"><b></b>Visualização interativa</span><h2>Conheça o <em>Flora Scan</em></h2></div>
+<p>Arraste para girar o modelo e explore a simulação de inserção do cartucho e análise.</p>
 </div>
 <div class="stagewrap"><div class="tele" id="tele">● Dispositivo em espera</div><div id="stage"></div>
-<div class="ctrl"><button class="btn" id="bIns">Inserir Cartucho</button><button class="btn o" id="bSim" style="background:#fff">Simular Coleta &amp; Análise</button></div></div>
-</div></header>
+<div class="ctrl"><button class="btn" id="bIns">Inserir Cartucho</button><button class="btn o" id="bSim">Simular Coleta &amp; Análise</button></div></div>
+</div></section>
 
 <section class="auth-section" id="acesso"><div class="wrap auth-layout">
 <div class="auth-copy rv">
 <span class="badge"><b></b>Flora Scan Early · sua conta</span>
 <h2>Seu cuidado conectado <em>começa aqui</em></h2>
-<p>Acesse seu histórico ou crie sua conta para conectar o dispositivo Flora Scan. Você pode digitar o ID ou ler o QR Code presente no aparelho.</p>
-<ul class="auth-points"><li>Histórico de leituras em um só lugar</li><li>Conexão simples pelo ID ou QR Code do dispositivo</li><li>Seus dados de saúde sempre com você</li></ul>
+<p>Acesse seu histórico ou crie sua conta para conectar o dispositivo Flora Scan. Use a etiqueta NFC exclusiva ou leia o QR Code do dispositivo.</p>
+<ul class="auth-points"><li>Histórico de leituras em um só lugar</li><li>Vínculo por UID NFC exclusivo do dispositivo</li><li>Seus dados de saúde sempre com você</li></ul>
 </div>
 <div class="auth-card rv">
 <h3 id="authTitle">Boas-vindas de volta</h3>
@@ -52,11 +59,15 @@
 <input id="authPassword" name="password" type="password" autocomplete="current-password" placeholder="Digite sua senha" minlength="8" required>
 </div>
 <div class="auth-field" id="deviceField">
-<label for="deviceId">ID do dispositivo</label>
+<label for="deviceId">UID da etiqueta NFC</label>
 <div class="device-entry">
-<input id="deviceId" name="deviceId" type="text" autocomplete="off" placeholder="Ex.: FL-123456" required>
+<input id="deviceId" name="deviceId" type="text" autocomplete="off" placeholder="Ex.: 04A1B2C3D4E5F6" minlength="8" maxlength="20" pattern="([0-9A-Fa-f]{8}|[0-9A-Fa-f]{14}|[0-9A-Fa-f]{20})" required>
 <button class="scan-btn" id="scanQr" type="button">▦ Ler QR Code</button>
 </div>
+<p class="camera-status">Aproxime a etiqueta do leitor RC522 para registrá-la. Em seguida, toque a etiqueta com o celular: o link NFC abrirá o cadastro já preenchido com o UID exclusivo.</p>
+<label for="pairingCode">Código de pareamento</label>
+<input id="pairingCode" name="pairingCode" type="text" autocomplete="one-time-code" placeholder="Código fornecido junto ao dispositivo" minlength="22" maxlength="22" pattern="[A-Za-z0-9_\x2D]{22}" required>
+<p class="camera-status">O código é de uso único, expira em 24 horas e deve ser obtido por um canal separado da etiqueta NFC.</p>
 <div class="camera-box" id="cameraBox" hidden>
 <video id="qrVideo" playsinline muted aria-label="Visualização da câmera para ler o QR Code"></video>
 <p class="camera-status" id="cameraStatus" aria-live="polite">Aponte a câmera para o QR Code do dispositivo.</p>
@@ -68,7 +79,7 @@
 <p class="auth-message" id="authMessage" role="status" aria-live="polite"></p>
 </form>
 <button class="btn o auth-submit" id="authLogout" type="button" hidden>Sair da conta</button>
-<p class="auth-note">Suas credenciais são armazenadas com segurança. O ID do dispositivo é vinculado ao cadastro.</p>
+<p class="auth-note">O UID NFC só pode ser vinculado uma vez e precisa ter sido reconhecido pelo leitor do FloraScan.</p>
 </div>
 </div></section>
 
@@ -84,6 +95,23 @@
 
 <section class="dash" id="sim"><div class="wrap">
 <h2 class="rv">Simulador de <em>diagnóstico</em></h2>
+<div class="box device-reading" id="deviceReadingPanel" aria-live="polite">
+<div class="device-reading-header">
+<div><h3>Leitura mais recente do dispositivo</h3><p>Atualização automática a cada 2 segundos.</p></div>
+<span class="reading-connection" id="readingConnection">Conectando à API…</span>
+</div>
+<p class="reading-empty" id="readingEmpty">Aguardando a primeira leitura enviada pelo Flora Scan.</p>
+<div class="reading-data" id="readingData" hidden>
+<div class="device-reading-values">
+<div class="reading-value"><span>Leitura do sensor (LDR)</span><strong id="readingLdr">—</strong></div>
+<div class="reading-value"><span>Referência de calibração</span><strong id="readingReference">—</strong></div>
+<div class="reading-value"><span>Modo de operação</span><strong id="readingMode">—</strong></div>
+<div class="reading-value"><span>UID NFC do dispositivo</span><strong id="readingDeviceUid">—</strong></div>
+</div>
+<div class="reading-result-line"><span class="reading-result" id="readingResult">—</span><span class="reading-label" id="readingSimulation">—</span></div>
+<p class="reading-time">Recebida em <time id="readingReceived">—</time></p>
+</div>
+</div>
 <div class="tabs" id="tabs">
 <button class="tab on" data-k="normal">Perfil normal</button>
 <button class="tab" data-k="hipo">Alerta de hipotireoidismo</button>
@@ -113,6 +141,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js" defer></script>
 <script src="js/auth.js" defer></script>
+<script src="js/readings.js" defer></script>
 <script src="js/interface.js" defer></script>
 <script src="js/dashboard.js" defer></script>
 <script src="js/device.js" defer></script>

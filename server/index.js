@@ -4,6 +4,14 @@ const http = require('node:http');
 const path = require('node:path');
 const { promisify } = require('node:util');
 const Database = require('better-sqlite3');
+const {
+  ReadingRequestError,
+  createPairingCodeApi,
+  createReadingApi,
+  createRfidApi,
+  hashPairingCode,
+  normalizeNfcUid
+} = require('../lib/florascan');
 
 const scrypt = promisify(crypto.scrypt);
 const SESSION_COOKIE = 'flora_scan_session';
@@ -23,6 +31,7 @@ const PUBLIC_FILES = new Map([
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
   ['/css/styles.css', ['css/styles.css', 'text/css; charset=utf-8']],
   ['/js/auth.js', ['js/auth.js', 'text/javascript; charset=utf-8']],
+  ['/js/readings.js', ['js/readings.js', 'text/javascript; charset=utf-8']],
   ['/js/interface.js', ['js/interface.js', 'text/javascript; charset=utf-8']],
   ['/js/dashboard.js', ['js/dashboard.js', 'text/javascript; charset=utf-8']],
   ['/js/device.js', ['js/device.js', 'text/javascript; charset=utf-8']]
@@ -58,6 +67,15 @@ function createDatabase(dbPath) {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS nfc_tags (
+      uid TEXT PRIMARY KEY COLLATE NOCASE,
+      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      pairing_code_hash TEXT,
+      pairing_expires_at TEXT,
+      created_at TEXT NOT NULL,
+      last_seen_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS sessions (
       token_hash TEXT PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -67,7 +85,32 @@ function createDatabase(dbPath) {
 
     CREATE INDEX IF NOT EXISTS sessions_expires_at_idx
       ON sessions(expires_at);
+
+    CREATE TABLE IF NOT EXISTS florascan_readings (
+      event_id TEXT PRIMARY KEY,
+      ldr REAL NOT NULL CHECK (ldr >= 0),
+      referencia_ldr REAL NOT NULL CHECK (referencia_ldr >= 0),
+      modo TEXT NOT NULL CHECK (modo IN ('aleatorio', 'ok_fixo')),
+      resultado TEXT NOT NULL CHECK (resultado IN ('OK', 'Atencao', 'Critico')),
+      simulado INTEGER NOT NULL CHECK (simulado IN (0, 1)),
+      device_uid TEXT,
+      received_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS florascan_readings_received_at_idx
+      ON florascan_readings(received_at);
   `);
+  const tagColumns = db.prepare('PRAGMA table_info(nfc_tags)').all();
+  if (!tagColumns.some((column) => column.name === 'pairing_code_hash')) {
+    db.exec('ALTER TABLE nfc_tags ADD COLUMN pairing_code_hash TEXT');
+  }
+  if (!tagColumns.some((column) => column.name === 'pairing_expires_at')) {
+    db.exec('ALTER TABLE nfc_tags ADD COLUMN pairing_expires_at TEXT');
+  }
+  const readingColumns = db.prepare('PRAGMA table_info(florascan_readings)').all();
+  if (!readingColumns.some((column) => column.name === 'device_uid')) {
+    db.exec('ALTER TABLE florascan_readings ADD COLUMN device_uid TEXT');
+  }
   db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
   return db;
 }
@@ -176,14 +219,18 @@ function validateCredentials(body, registering) {
   if (!registering) return { email, password };
 
   const name = typeof body.name === 'string' ? body.name.trim() : '';
-  const deviceId = typeof body.deviceId === 'string' ? body.deviceId.trim() : '';
+  const deviceId = normalizeNfcUid(body.deviceId);
   if (name.length < 2 || name.length > 100) {
     throw new HttpError(400, 'Informe seu nome (de 2 a 100 caracteres).');
   }
-  if (deviceId.length < 3 || deviceId.length > 128) {
-    throw new HttpError(400, 'Informe um ID de dispositivo válido.');
+  if (!deviceId) {
+    throw new HttpError(400, 'Informe um UID NFC hexadecimal válido.');
   }
-  return { email, password, name, deviceId };
+  const pairingCode = typeof body.pairingCode === 'string' ? body.pairingCode.trim() : '';
+  if (!/^[A-Za-z0-9_-]{22}$/.test(pairingCode)) {
+    throw new HttpError(400, 'Informe o código de pareamento válido recebido com o dispositivo.');
+  }
+  return { email, password, name, deviceId, pairingCode };
 }
 
 async function hashPassword(password, salt) {
@@ -196,6 +243,72 @@ function createApplication(options = {}) {
     path.join(root, 'data', 'florascan.sqlite');
   const db = createDatabase(dbPath);
   const rateLimits = new Map();
+  const webhookSecret = options.webhookSecret ?? process.env.FLORASCAN_WEBHOOK_SECRET;
+  const pairingCodeApi = createPairingCodeApi({
+    adminSecret: options.pairingAdminSecret ?? process.env.FLORASCAN_PAIRING_ADMIN_SECRET,
+    async provisionTag(uid, codeHash, expiresAt) {
+      const result = db.prepare(`
+        UPDATE nfc_tags
+        SET pairing_code_hash = ?, pairing_expires_at = ?
+        WHERE uid = ? AND user_id IS NULL
+      `).run(codeHash, expiresAt.toISOString(), uid);
+      return result.changes === 1;
+    }
+  });
+  const readingApi = createReadingApi({
+    webhookSecret,
+    async getLatest() {
+      return db.prepare(`
+        SELECT event_id, ldr, referencia_ldr, modo, resultado, simulado, device_uid, received_at
+        FROM florascan_readings
+        ORDER BY received_at DESC, rowid DESC
+        LIMIT 1
+      `).get() || null;
+    },
+    async saveReading(reading) {
+      if (reading.deviceUid && !db.prepare('SELECT 1 FROM nfc_tags WHERE uid = ?').get(reading.deviceUid)) {
+        throw new ReadingRequestError(400, 'device_uid ainda não foi reconhecido pelo leitor NFC.');
+      }
+      const receivedAt = new Date().toISOString();
+      const inserted = db.prepare(`
+        INSERT INTO florascan_readings
+          (event_id, ldr, referencia_ldr, modo, resultado, simulado, device_uid, received_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(event_id) DO NOTHING
+      `).run(
+        reading.eventId,
+        reading.ldr,
+        reading.referenciaLdr,
+        reading.mode,
+        reading.result,
+        reading.simulated ? 1 : 0,
+        reading.deviceUid,
+        receivedAt
+      );
+      const saved = db.prepare(`
+        SELECT event_id, ldr, referencia_ldr, modo, resultado, simulado, device_uid, received_at
+        FROM florascan_readings
+        WHERE event_id = ?
+      `).get(reading.eventId);
+      if (!saved) throw new Error('Stored MQTT reading was not available after insert.');
+      return { duplicate: inserted.changes === 0, reading: saved };
+    }
+  });
+  const rfidApi = createRfidApi({
+    webhookSecret,
+    async saveTag(uid) {
+      const now = new Date().toISOString();
+      const inserted = db.prepare(`
+        INSERT INTO nfc_tags (uid, created_at, last_seen_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(uid) DO NOTHING
+      `).run(uid, now, now);
+      if (inserted.changes === 0) {
+        db.prepare('UPDATE nfc_tags SET last_seen_at = ? WHERE uid = ?').run(now, uid);
+      }
+      return { duplicate: inserted.changes === 0 };
+    }
+  });
 
   function getCurrentUser(request) {
     const token = getCookies(request)[SESSION_COOKIE];
@@ -242,6 +355,28 @@ function createApplication(options = {}) {
 
     db.exec('BEGIN IMMEDIATE');
     try {
+      const tag = db.prepare(`
+        SELECT user_id, pairing_code_hash, pairing_expires_at
+        FROM nfc_tags WHERE uid = ?
+      `).get(credentials.deviceId);
+      if (!tag) {
+        throw new HttpError(400, 'Aproxime a etiqueta ao leitor FloraScan antes de criar a conta.');
+      }
+      if (tag.user_id !== null) {
+        throw new HttpError(409, 'Esta etiqueta NFC já está vinculada a outra conta.');
+      }
+      const submittedCodeHash = Buffer.from(hashPairingCode(credentials.pairingCode), 'hex');
+      const storedCodeHash = tag.pairing_code_hash
+        ? Buffer.from(tag.pairing_code_hash, 'hex')
+        : Buffer.alloc(32);
+      const pairingCodeMatches = submittedCodeHash.length === storedCodeHash.length &&
+        crypto.timingSafeEqual(submittedCodeHash, storedCodeHash);
+      if (!pairingCodeMatches ||
+          !tag.pairing_expires_at ||
+          Date.parse(tag.pairing_expires_at) <= Date.now()) {
+        throw new HttpError(400, 'Código inválido ou expirado. Solicite um novo código de pareamento.');
+      }
+
       const result = db.prepare(`
         INSERT INTO users (name, email, password_salt, password_hash, created_at)
         VALUES (?, ?, ?, ?, ?)
@@ -253,6 +388,21 @@ function createApplication(options = {}) {
         createdAt
       );
       userId = Number(result.lastInsertRowid);
+      const claimedTag = db.prepare(`
+        UPDATE nfc_tags
+        SET user_id = ?, pairing_code_hash = NULL, pairing_expires_at = NULL
+        WHERE uid = ? AND user_id IS NULL
+          AND pairing_code_hash = ?
+          AND pairing_expires_at > ?
+      `).run(
+        userId,
+        credentials.deviceId,
+        tag.pairing_code_hash,
+        new Date().toISOString()
+      );
+      if (claimedTag.changes !== 1) {
+        throw new HttpError(409, 'Esta etiqueta NFC já está vinculada a outra conta.');
+      }
       db.prepare(`
         INSERT INTO devices (device_id, user_id, created_at)
         VALUES (?, ?, ?)
@@ -320,6 +470,33 @@ function createApplication(options = {}) {
     const url = new URL(request.url, 'http://localhost');
     try {
       if (url.pathname.startsWith('/api/')) {
+        if (url.pathname === '/api/florascan/rfid') {
+          const result = await rfidApi.handle({
+            method: request.method,
+            headers: request.headers,
+            readBody: () => readJson(request)
+          });
+          return sendJson(response, result.status, result.body, result.headers);
+        }
+
+        if (url.pathname === '/api/florascan/pairing-code') {
+          const result = await pairingCodeApi.handle({
+            method: request.method,
+            headers: request.headers,
+            readBody: () => readJson(request)
+          });
+          return sendJson(response, result.status, result.body, result.headers);
+        }
+
+        if (url.pathname === '/api/florascan/leituras') {
+          const result = await readingApi.handle({
+            method: request.method,
+            headers: request.headers,
+            readBody: () => readJson(request)
+          });
+          return sendJson(response, result.status, result.body, result.headers);
+        }
+
         if (url.pathname === '/api/auth/me' && request.method === 'GET') {
           return sendJson(response, 200, { user: getCurrentUser(request) });
         }

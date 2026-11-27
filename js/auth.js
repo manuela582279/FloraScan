@@ -7,6 +7,7 @@
   var password = document.getElementById('authPassword');
   var deviceField = document.getElementById('deviceField');
   var deviceInput = document.getElementById('deviceId');
+  var pairingCodeInput = document.getElementById('pairingCode');
   var title = document.getElementById('authTitle');
   var subtitle = document.getElementById('authSubtitle');
   var submit = document.getElementById('authSubmit');
@@ -22,6 +23,27 @@
   function showMessage(text, isError) {
     message.textContent = text;
     message.classList.toggle('error', Boolean(isError));
+  }
+
+  function normalizeDeviceUid(value) {
+    if (typeof value !== 'string') return null;
+    var uid = value.replace(/[:-]/g, '').trim();
+    return /^(?:[0-9a-f]{8}|[0-9a-f]{14}|[0-9a-f]{20})$/i.test(uid)
+      ? uid.toUpperCase()
+      : null;
+  }
+
+  function getDeviceUid(value) {
+    var directUid = normalizeDeviceUid(value);
+    if (directUid) return directUid;
+
+    try {
+      var url = new URL(value, window.location.origin);
+      if (url.origin !== window.location.origin) return null;
+      return normalizeDeviceUid(url.searchParams.get('device_uid') || url.searchParams.get('device'));
+    } catch {
+      return null;
+    }
   }
 
   function stopCamera() {
@@ -45,6 +67,7 @@
     password.autocomplete = registering ? 'new-password' : 'current-password';
     deviceField.hidden = !registering;
     deviceInput.required = registering;
+    pairingCodeInput.required = registering;
     title.textContent = registering ? 'Crie sua conta' : 'Boas-vindas de volta';
     subtitle.textContent = registering
       ? 'Preencha seus dados e conecte seu dispositivo.'
@@ -69,6 +92,17 @@
 
   setMode('login');
 
+  var linkedUid = getDeviceUid(
+    new URLSearchParams(window.location.search).get('device_uid') ||
+    new URLSearchParams(window.location.search).get('device') ||
+    ''
+  );
+  if (linkedUid) {
+    deviceInput.value = linkedUid;
+    setMode('register');
+    showMessage('Etiqueta NFC identificada. Confira o UID para criar sua conta.', false);
+  }
+
   document.querySelectorAll('.auth-tab').forEach(function (tab) {
     tab.addEventListener('click', function () {
       setMode(tab.dataset.mode);
@@ -90,6 +124,7 @@
     if (mode === 'register') {
       payload.name = nameInput.value.trim();
       payload.deviceId = deviceInput.value.trim();
+      payload.pairingCode = pairingCodeInput.value.trim();
     }
 
     try {
@@ -148,8 +183,16 @@
     detector.detect(video).then(function (codes) {
       if (!stream) return;
       if (codes.length) {
-        deviceInput.value = codes[0].rawValue;
-        cameraStatus.textContent = 'QR Code lido. Confira o ID e continue.';
+        var uid = getDeviceUid(codes[0].rawValue);
+        if (!uid) {
+          showCameraError('O QR Code não contém um UID NFC válido.');
+          scanFrame = requestAnimationFrame(function () {
+            scanWithDetector(detector);
+          });
+          return;
+        }
+        deviceInput.value = uid;
+        cameraStatus.textContent = 'UID NFC lido. Confira e continue.';
         cameraStatus.classList.remove('error');
         stopCamera();
         return;

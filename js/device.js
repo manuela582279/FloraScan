@@ -27,6 +27,7 @@ var pc=document.createElement('canvas');pc.width=300;pc.height=560;var q=pc.getC
 q.fillStyle='#141414';rp(q,0,0,300,560,40);q.fill();flower(q,150,120,70,'#F48FB1');q.fillStyle='#fff';q.textAlign='center';q.font='800 44px Arial,sans-serif';q.fillText('Flora Scan',150,265);q.fillStyle='#F48FB1';q.font='500 38px Arial,sans-serif';q.fillText('Early',150,312);q.strokeStyle='#F48FB1';q.lineWidth=4;rp(q,10,10,280,540,32);q.stroke();
 var ptx=new THREE.CanvasTexture(pc);
 
+var stageSection=document.getElementById('modelo');
 var W=document.getElementById('stage'),R=new THREE.WebGLRenderer({antialias:true,alpha:true});R.setPixelRatio(Math.min(devicePixelRatio,2));W.appendChild(R.domElement);
 var S=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,.1,50);cam.position.set(3.4,1.4,7.4);
 S.add(new THREE.AmbientLight(0xffffff,.85));var dl=new THREE.DirectionalLight(0xffffff,.9);dl.position.set(3,5,6);S.add(dl);
@@ -46,12 +47,19 @@ var sh=document.createElement('canvas');sh.width=sh.height=128;var sx=sh.getCont
 var shd=new THREE.Mesh(new THREE.PlaneGeometry(5,5),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(sh),transparent:true,depthWrite:false}));shd.rotation.x=-Math.PI/2;shd.position.y=-1.9;S.add(shd);
 
 function size(){var w=W.clientWidth,h=W.clientHeight;if(!w||!h)return;R.setSize(w,h,false);cam.aspect=w/h;cam.position.z=w/h<.9?9.4:7.4;cam.updateProjectionMatrix()}
-new ResizeObserver(size).observe(W);size();
+new ResizeObserver(size).observe(W);
+size();
 var t0=performance.now();
-function loop(){var t=(performance.now()-t0)/1000;model.position.y=Math.sin(t*1.3)*.07;
+var animationFrame=0;
+var sectionVisible=false;
+function loop(){animationFrame=0;if(!sectionVisible||document.hidden)return;var t=(performance.now()-t0)/1000;model.position.y=Math.sin(t*1.3)*.07;
 ['x','y','z'].forEach(function(a){sg.position[a]+=(tg[a]-sg.position[a])*.07});sg.rotation.y+=(tg.r-sg.rotation.y)*.07;
-pl.intensity+=((st>=1?1.6+Math.sin(t*5)*.4:0)-pl.intensity)*.1;ctl.update();R.render(S,cam);requestAnimationFrame(loop)}
-draw();loop();
+pl.intensity+=((st>=1?1.6+Math.sin(t*5)*.4:0)-pl.intensity)*.1;ctl.update();R.render(S,cam);animationFrame=requestAnimationFrame(loop)}
+function updateAnimation(){var shouldAnimate=sectionVisible&&!document.hidden;if(shouldAnimate&&!animationFrame){size();animationFrame=requestAnimationFrame(loop)}else if(!shouldAnimate&&animationFrame){cancelAnimationFrame(animationFrame);animationFrame=0}}
+var visibilityObserver=new IntersectionObserver(function(entries){sectionVisible=entries[0].isIntersecting;updateAnimation()},{threshold:.01});
+visibilityObserver.observe(stageSection);
+document.addEventListener('visibilitychange',updateAnimation);
+draw();updateAnimation();
 
 var bI=document.getElementById('bIns'),bS=document.getElementById('bSim');
 function setT(s){tele.textContent=s}
