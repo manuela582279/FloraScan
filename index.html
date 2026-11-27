@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Flora Scan Early</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fff;--off:#FFF9FB;--card:#FDF2F6;--blush:#FCE4EC;--p1:#F48FB1;--p2:#EC6B9A;--ink:#1A1618;--mute:#6f6368;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+html{scroll-behavior:smooth;scroll-padding-top:70px}
+*,*:before,*:after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,sans-serif;line-height:1.55;overflow-x:hidden}
+h1,h2,h3,.d{font-family:Syne,"Archivo Black",Impact,sans-serif;text-transform:uppercase;letter-spacing:-.02em;line-height:.95;margin:0}
+.wrap{max-width:1280px;margin:0 auto;padding:0 20px}
+nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:rgba(255,255,255,.88);backdrop-filter:blur(10px);border-bottom:1px solid var(--blush)}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;height:60px;gap:12px}
+.logo{font-family:Syne,sans-serif;font-weight:800;text-transform:uppercase;display:flex;align-items:center;gap:8px;font-size:15px;color:var(--ink);text-decoration:none}
+.logo i{width:14px;height:14px;border-radius:50% 50% 50% 0;background:var(--p2);display:inline-block;transform:rotate(-45deg)}
+.links{display:flex;gap:22px;align-items:center}
+.links a{color:var(--ink);text-decoration:none;font-size:13px;font-weight:500}
+.btn{border:0;border-radius:999px;padding:13px 22px;font:600 13px Inter,sans-serif;text-transform:uppercase;letter-spacing:.04em;cursor:pointer;background:var(--p2);color:#fff;transition:transform .25s,background .25s,box-shadow .25s;text-decoration:none;display:inline-block}
+.btn:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(236,107,154,.35)}
+.btn.o{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+.btn.o:hover{background:var(--ink);color:#fff}
+@media(max-width:700px){.links a{display:none}}
+.hero{background:linear-gradient(180deg,var(--off),#fff);padding:36px 0 30px}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
+.hero .wrap>*{min-width:0}
+@media(min-width:960px){.hero .wrap{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:center}}
+.badge{display:inline-flex;gap:8px;align-items:center;background:var(--blush);border-radius:999px;padding:6px 14px;font:600 11px Inter;letter-spacing:.08em;text-transform:uppercase}
+.badge b{width:8px;height:8px;border-radius:50%;background:var(--p2);animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.25}}
+h1{font-size:clamp(38px,7.2vw,92px);margin:16px 0}
+h1 em{font-style:normal;color:var(--p2)}
+.lead{color:var(--mute);max-width:520px;font-size:16px}
+.chips{display:flex;gap:8px;margin:16px 0 22px;flex-wrap:wrap}
+.chips span{background:var(--card);border:1px solid var(--blush);border-radius:10px;padding:6px 12px;font:600 12px Inter}
+.stagewrap{position:relative;min-width:0;background:radial-gradient(circle at 50% 40%,#fff,var(--blush));border-radius:32px;overflow:hidden;min-height:430px;height:min(62vh,580px)}
+#stage{position:absolute;inset:0;cursor:grab}
+#stage canvas{display:block;width:100%;height:100%}
+.tele{position:absolute;left:16px;top:16px;z-index:2;font:600 11px Inter;letter-spacing:.08em;background:#fff;border-radius:999px;padding:7px 13px;text-transform:uppercase}
+.ctrl{position:absolute;left:0;right:0;bottom:14px;z-index:2;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:0 12px}
+.ctrl .btn{padding:11px 16px;font-size:12px}
+.marq{background:var(--ink);color:#fff;overflow:hidden;white-space:nowrap;padding:16px 0;transform:rotate(-1deg);margin:26px -10px}
+.marq div{display:inline-block;animation:mq 28s linear infinite;font:800 clamp(18px,3vw,30px) Syne,sans-serif;text-transform:uppercase}
+.marq span{color:var(--p1);margin:0 18px}
+@keyframes mq{to{transform:translateX(-50%)}}
+section{padding:70px 0}
+h2{font-size:clamp(32px,5.5vw,68px);margin-bottom:34px}
+h2 em{font-style:normal;color:var(--p2)}
+.steps{display:grid;gap:16px}
+@media(min-width:800px){.steps{grid-template-columns:repeat(3,1fr)}.steps .s:nth-child(2){margin-top:40px}.steps .s:nth-child(3){margin-top:80px}}
+.s{background:var(--card);border-radius:28px;padding:28px;min-height:240px;transition:transform .35s,background .35s;cursor:default}
+.s:hover{transform:translateY(-8px) rotate(-.6deg);background:var(--blush)}
+.s .n{font:800 72px Syne;color:var(--p1);line-height:1}
+.s h3{font-size:24px;margin:14px 0 10px}
+.s p{color:var(--mute);margin:0}
+.dash{background:var(--off)}
+.tabs{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:22px}
+.tab{border:2px solid var(--ink);background:#fff;border-radius:999px;padding:11px 18px;font:600 13px Inter;cursor:pointer;transition:.25s}
+.tab.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.tab[data-k=hipo].on,.tab[data-k=hiper].on{background:var(--p2);border-color:var(--p2)}
+.panel{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+@media(min-width:900px){.panel{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}}
+.box{min-width:0;background:#fff;border:1px solid var(--blush);border-radius:28px;padding:26px}
+.bm{margin-bottom:22px}
+.bm .t{display:flex;justify-content:space-between;font:600 13px Inter;margin-bottom:8px;gap:8px}
+.track{position:relative;height:18px;background:var(--card);border-radius:99px;overflow:hidden}
+.band{position:absolute;top:0;bottom:0;background:var(--blush);border-left:2px dashed var(--p1);border-right:2px dashed var(--p1)}
+.fill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,var(--p1),var(--p2));border-radius:99px;transition:width .9s cubic-bezier(.2,.8,.2,1);width:0}
+.tag{font:600 11px Inter;text-transform:uppercase;border-radius:99px;padding:3px 10px;background:var(--blush)}
+.tag.x{background:var(--p2);color:#fff}
+.small{font-size:12px;color:var(--mute)}
+.box h3{font-size:20px;margin-bottom:12px}
+.box ul{margin:0 0 18px;padding-left:18px}
+.box li{margin-bottom:6px}
+.specs{display:grid;gap:14px}
+@media(min-width:800px){.specs{grid-template-columns:repeat(6,1fr)}.sp1{grid-column:span 3}.sp2{grid-column:span 3}.sp3{grid-column:span 2}.sp4{grid-column:span 2}.sp5{grid-column:span 2}}
+.sp{border-radius:28px;padding:28px;background:var(--card);overflow:hidden}
+.sp:nth-child(2){background:var(--p1)}
+.sp:nth-child(3){background:var(--ink);color:#fff}
+.sp b{display:block;font:800 clamp(52px,9vw,110px) Syne;line-height:.95}
+.sp span{font:600 12px Inter;text-transform:uppercase;letter-spacing:.08em}
+footer{background:var(--blush);padding:60px 0 30px;overflow:hidden}
+.big{font:800 clamp(48px,14vw,200px) Syne;text-transform:uppercase;line-height:.85;letter-spacing:-.04em;color:var(--ink);word-break:break-word}
+.big em{font-style:normal;color:var(--p2)}
+.warn{max-width:760px;margin:28px 0;font-size:13px;color:#4a3f44;background:#fff;border-radius:18px;padding:16px 18px}
+.fl{display:flex;gap:20px;flex-wrap:wrap;font-size:13px}
+.fl a{color:var(--ink)}
+.rv{opacity:0;transform:translateY(36px);transition:opacity .8s,transform .8s}
+.rv.in{opacity:1;transform:none}
+.auth-section{background:linear-gradient(180deg,#fff,var(--off));padding:76px 0}
+.auth-layout{display:grid;gap:28px;align-items:center}
+@media(min-width:900px){.auth-layout{grid-template-columns:1fr minmax(390px,.85fr);gap:72px}}
+.auth-copy .badge{margin-bottom:20px}
+.auth-copy h2{max-width:620px;margin-bottom:18px;font-size:clamp(30px,4vw,48px)}
+.auth-copy>p{max-width:510px;color:var(--mute);font-size:16px}
+.auth-points{display:grid;gap:12px;margin:26px 0 0;padding:0;list-style:none;color:var(--mute);font-size:14px}
+.auth-points li{display:flex;align-items:center;gap:10px}
+.auth-points li:before{content:"✓";display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--blush);color:var(--p2);font-weight:800}
+.auth-card{background:#fff;border:1px solid var(--blush);border-radius:28px;padding:clamp(22px,5vw,36px);box-shadow:0 20px 60px rgba(111,58,77,.09)}
+.auth-card h3{font-size:26px;margin:0 0 8px}
+.auth-subtitle{margin:0 0 22px;color:var(--mute);font-size:14px}
+.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:5px;margin-bottom:22px;border-radius:999px;background:var(--card)}
+.auth-tab{border:0;border-radius:999px;padding:11px 12px;background:transparent;color:var(--mute);font:600 13px Inter,sans-serif;cursor:pointer}
+.auth-tab[aria-selected="true"]{background:#fff;color:var(--ink);box-shadow:0 2px 8px rgba(26,22,24,.08)}
+.auth-fields{display:grid;gap:15px}
+.auth-field{display:grid;gap:7px}
+.auth-field label{font-size:12px;font-weight:600;letter-spacing:.02em}
+.auth-field input{width:100%;min-height:48px;border:1px solid #e8dce1;border-radius:12px;padding:12px 14px;background:#fff;color:var(--ink);font:500 14px Inter,sans-serif;outline:none}
+.auth-field input:focus{border-color:var(--p2);box-shadow:0 0 0 3px rgba(236,107,154,.14)}
+.device-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.scan-btn{align-self:end;min-height:48px;border:1px solid var(--p2);border-radius:12px;padding:0 13px;background:#fff;color:var(--p2);font:600 12px Inter,sans-serif;cursor:pointer}
+.scan-btn:hover{background:var(--off)}
+.camera-box{display:grid;gap:8px;margin-top:12px;padding:12px;border:1px solid var(--blush);border-radius:16px;background:var(--off)}
+.camera-box[hidden],.auth-field[hidden]{display:none}
+.camera-box video{width:100%;max-height:230px;border-radius:10px;background:#1a1618;object-fit:cover}
+.camera-status,.auth-message{margin:0;color:var(--mute);font-size:12px}
+.camera-status.error,.auth-message.error{color:#a12750}
+.camera-close{justify-self:end;border:0;background:transparent;color:var(--mute);font:600 12px Inter,sans-serif;text-decoration:underline;cursor:pointer}
+.auth-submit{width:100%;margin-top:20px}
+.auth-note{margin:16px 0 0;color:var(--mute);font-size:11px;text-align:center}
+.auth-message{min-height:18px;margin-top:12px;text-align:center}
+@media(max-width:700px){.auth-section{padding:52px 0}.device-entry{grid-template-columns:1fr}.scan-btn{width:100%}}
+@media(prefers-reduced-motion:reduce){.rv{transition:none;transform:none}}
+</style>
+</head>
+<body>
+<nav><div class="wrap"><a class="logo" href="#top"><i></i>Flora Scan Early</a>
+<div class="links"><a href="#como">Como funciona</a><a href="#sim">Simulador</a><a href="#specs">Specs</a><a class="btn o" href="#acesso">Acessar</a><a class="btn" href="#sim">Simular Teste</a></div></div></nav>
+
+<header class="hero" id="top"><div class="wrap">
+<div>
+<span class="badge"><b></b>Triagem tireoidiana · saliva</span>
+<h1>O futuro do monitoramento da tireoide <em>na sua mão</em></h1>
+<p class="lead">O Flora Scan Early mede biomarcadores salivares, como TSH, T3 e T4 livre, e acompanha a tendência da sua tireoide entre uma consulta e outra. Sem agulhas, sem fila, direto no app.</p>
+<div class="chips"><span>TSH</span><span>T3</span><span>T4 livre</span></div>
+<a class="btn" href="#acesso">Entrar ou cadastrar</a> <a class="btn o" href="#como">Como funciona</a>
+</div>
+<div class="stagewrap"><div class="tele" id="tele">● Dispositivo em espera</div><div id="stage"></div>
+<div class="ctrl"><button class="btn" id="bIns">Inserir Cartucho</button><button class="btn o" id="bSim" style="background:#fff">Simular Coleta &amp; Análise</button></div></div>
+</div></header>
+
+<section class="auth-section" id="acesso"><div class="wrap auth-layout">
+<div class="auth-copy rv">
+<span class="badge"><b></b>Flora Scan Early · sua conta</span>
+<h2>Seu cuidado conectado <em>começa aqui</em></h2>
+<p>Acesse seu histórico ou crie sua conta para conectar o dispositivo Flora Scan. Você pode digitar o ID ou ler o QR Code presente no aparelho.</p>
+<ul class="auth-points"><li>Histórico de leituras em um só lugar</li><li>Conexão simples pelo ID ou QR Code do dispositivo</li><li>Seus dados de saúde sempre com você</li></ul>
+</div>
+<div class="auth-card rv">
+<h3 id="authTitle">Boas-vindas de volta</h3>
+<p class="auth-subtitle" id="authSubtitle">Entre para continuar acompanhando sua jornada.</p>
+<div class="auth-tabs" role="tablist" aria-label="Tipo de acesso">
+<button class="auth-tab" type="button" role="tab" id="loginTab" aria-selected="true" aria-controls="authForm" data-mode="login">Entrar</button>
+<button class="auth-tab" type="button" role="tab" id="registerTab" aria-selected="false" aria-controls="authForm" data-mode="register">Criar conta</button>
+</div>
+<form id="authForm">
+<div class="auth-fields">
+<div class="auth-field" id="nameField" hidden>
+<label for="authName">Nome completo</label>
+<input id="authName" name="name" type="text" autocomplete="name" placeholder="Como podemos te chamar?" minlength="2">
+</div>
+<div class="auth-field">
+<label for="authEmail">E-mail</label>
+<input id="authEmail" name="email" type="email" autocomplete="email" placeholder="voce@exemplo.com" required>
+</div>
+<div class="auth-field">
+<label for="authPassword">Senha</label>
+<input id="authPassword" name="password" type="password" autocomplete="current-password" placeholder="Digite sua senha" minlength="8" required>
+</div>
+<div class="auth-field">
+<label for="deviceId">ID do dispositivo</label>
+<div class="device-entry">
+<input id="deviceId" name="deviceId" type="text" autocomplete="off" placeholder="Ex.: FL-123456" required>
+<button class="scan-btn" id="scanQr" type="button">▦ Ler QR Code</button>
+</div>
+<div class="camera-box" id="cameraBox" hidden>
+<video id="qrVideo" playsinline muted aria-label="Visualização da câmera para ler o QR Code"></video>
+<p class="camera-status" id="cameraStatus" aria-live="polite">Aponte a câmera para o QR Code do dispositivo.</p>
+<button class="camera-close" id="closeCamera" type="button">Fechar câmera</button>
+</div>
+</div>
+</div>
+<button class="btn auth-submit" id="authSubmit" type="submit">Entrar</button>
+<p class="auth-message" id="authMessage" role="status" aria-live="polite"></p>
+</form>
+<p class="auth-note">Demonstração de interface. O acesso será ativado quando conectado ao serviço Flora Scan.</p>
+</div>
+</div></section>
+
+<div class="marq"><div id="mq"></div></div>
+
+<section id="como"><div class="wrap">
+<h2 class="rv">Como <em>funciona</em></h2>
+<div class="steps">
+<div class="s rv"><div class="n">01</div><h3>Coleta salivar indolor</h3><p>Encoste a ponta do cartucho sob a língua por alguns segundos. A amostra é captada por capilaridade, sem dor e sem jejum.</p></div>
+<div class="s rv"><div class="n">02</div><h3>Leitura óptica &amp; biossensor</h3><p>O cartucho entra na base leitora, onde o biossensor óptico quantifica TSH, T3 e T4 livre em minutos.</p></div>
+<div class="s rv"><div class="n">03</div><h3>Diagnóstico preventivo no app</h3><p>O app mostra a tendência dos seus níveis, sinaliza alertas e sugere quando conversar com seu médico.</p></div>
+</div></div></section>
+
+<section class="dash" id="sim"><div class="wrap">
+<h2 class="rv">Simulador de <em>diagnóstico</em></h2>
+<div class="tabs" id="tabs">
+<button class="tab on" data-k="normal">Perfil normal</button>
+<button class="tab" data-k="hipo">Alerta de hipotireoidismo</button>
+<button class="tab" data-k="hiper">Alerta de hipertireoidismo</button></div>
+<div class="panel rv">
+<div class="box"><h3 id="pt"></h3><div id="bars"></div><div class="small">Valores ilustrativos e simulados. A faixa tracejada indica a referência usada nesta demonstração.</div></div>
+<div class="box"><h3>Sintomas associados</h3><ul id="sy"></ul><h3>Acompanhamento</h3><ul id="rc"></ul></div>
+</div></div></section>
+
+<section id="specs"><div class="wrap">
+<h2 class="rv">Precisão em <em>números</em></h2>
+<div class="specs">
+<div class="sp sp1 rv"><b>5 min</b><span>Tempo de análise</span></div>
+<div class="sp sp2 rv"><b>3</b><span>Biomarcadores: TSH, T3, T4 livre</span></div>
+<div class="sp sp3 rv"><b>BT</b><span>Conectividade Bluetooth com o app</span></div>
+<div class="sp sp4 rv"><b>0</b><span>Agulhas necessárias</span></div>
+<div class="sp sp5 rv"><b>24/7</b><span>Histórico e tendência no app</span></div>
+</div></div></section>
+
+<footer><div class="wrap">
+<div class="big">Flora<br>Scan <em>Early</em></div>
+<p class="warn"><b>Aviso médico:</b> o Flora Scan Early é um dispositivo de triagem e monitoramento. Ele não substitui exames laboratoriais definitivos nem a avaliação de um profissional de saúde. Os dados desta página são simulações ilustrativas.</p>
+<div class="fl"><a href="#como">Como funciona</a><a href="#sim">Simulador</a><a href="#specs">Especificações</a><a href="#top">Voltar ao topo</a></div>
+</div></footer>
+
+<script>
+(function(){
+var form=document.getElementById('authForm');
+var nameField=document.getElementById('nameField');
+var nameInput=document.getElementById('authName');
+var password=document.getElementById('authPassword');
+var title=document.getElementById('authTitle');
+var subtitle=document.getElementById('authSubtitle');
+var submit=document.getElementById('authSubmit');
+var message=document.getElementById('authMessage');
+var cameraBox=document.getElementById('cameraBox');
+var cameraStatus=document.getElementById('cameraStatus');
+var video=document.getElementById('qrVideo');
+var stream=null,scanFrame=0,mode='login';
+
+function stopCamera(){
+if(scanFrame)cancelAnimationFrame(scanFrame);
+scanFrame=0;
+if(stream){stream.getTracks().forEach(function(track){track.stop()});stream=null}
+video.srcObject=null;
+cameraBox.hidden=true;
+}
+function setMode(next){
+mode=next;
+var registering=mode==='register';
+nameField.hidden=!registering;
+nameInput.required=registering;
+password.autocomplete=registering?'new-password':'current-password';
+title.textContent=registering?'Crie sua conta':'Boas-vindas de volta';
+subtitle.textContent=registering?'Preencha seus dados e conecte seu dispositivo.':'Entre para continuar acompanhando sua jornada.';
+submit.textContent=registering?'Criar conta':'Entrar';
+document.getElementById('loginTab').setAttribute('aria-selected',String(!registering));
+document.getElementById('registerTab').setAttribute('aria-selected',String(registering));
+message.textContent='';
+message.classList.remove('error');
+}
+document.querySelectorAll('.auth-tab').forEach(function(tab){
+tab.addEventListener('click',function(){setMode(tab.dataset.mode)});
+});
+form.addEventListener('submit',function(event){
+event.preventDefault();
+if(!form.reportValidity())return;
+message.classList.remove('error');
+message.textContent=mode==='register'
+?'Cadastro preenchido. A integração de contas estará disponível quando o serviço Flora Scan for conectado.'
+:'Dados preenchidos. A autenticação estará disponível quando o serviço Flora Scan for conectado.';
+});
+
+function showCameraError(text){
+cameraStatus.textContent=text;
+cameraStatus.classList.add('error');
+}
+function scanWithDetector(detector){
+if(!stream||cameraBox.hidden)return;
+detector.detect(video).then(function(codes){
+if(!stream)return;
+if(codes.length){
+document.getElementById('deviceId').value=codes[0].rawValue;
+cameraStatus.textContent='QR Code lido. Confira o ID e continue.';
+cameraStatus.classList.remove('error');
+stopCamera();
+return;
+}
+scanFrame=requestAnimationFrame(function(){scanWithDetector(detector)});
+}).catch(function(){
+showCameraError('Não foi possível ler este QR Code. Digite o ID manualmente.');
+stopCamera();
+});
+}
+document.getElementById('scanQr').addEventListener('click',function(){
+if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+cameraBox.hidden=false;
+showCameraError('A leitura pela câmera não está disponível neste navegador. Digite o ID manualmente.');
+return;
+}
+if(!('BarcodeDetector' in window)){
+cameraBox.hidden=false;
+showCameraError('Este navegador não oferece leitura de QR Code pela câmera. Digite o ID manualmente.');
+return;
+}
+var detector;
+try{detector=new BarcodeDetector({formats:['qr_code']})}
+catch(error){
+cameraBox.hidden=false;
+showCameraError('Não foi possível iniciar a leitura de QR Code neste navegador.');
+return;
+}
+cameraBox.hidden=false;
+cameraStatus.textContent='Solicitando acesso à câmera…';
+cameraStatus.classList.remove('error');
+navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false}).then(function(cameraStream){
+if(cameraBox.hidden){cameraStream.getTracks().forEach(function(track){track.stop()});return}
+stream=cameraStream;
+video.srcObject=stream;
+return video.play().then(function(){
+cameraStatus.textContent='Aponte a câmera para o QR Code do dispositivo.';
+scanWithDetector(detector);
+});
+}).catch(function(){
+if(stream){stream.getTracks().forEach(function(track){track.stop()});stream=null}
+video.srcObject=null;
+showCameraError('A câmera não pôde ser acessada. Verifique a permissão ou digite o ID manualmente.');
+});
+});
+document.getElementById('closeCamera').addEventListener('click',stopCamera);
+document.addEventListener('visibilitychange',function(){if(document.hidden)stopCamera()});
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+// marquee
+var mt='ANÁLISE SALIVAR NÃO INVASIVA<span>•</span>TRIAGEM DE HIPOTIREOIDISMO E HIPERTIREOIDISMO<span>•</span>RESULTADOS EM MINUTOS<span>•</span>MONITORAMENTO INTELIGENTE<span>•</span>';
+document.getElementById('mq').innerHTML=mt+mt+mt+mt;
+// reveal
+var io=new IntersectionObserver(function(e){e.forEach(function(x){if(x.isIntersecting){x.target.classList.add('in');io.unobserve(x.target)}})},{threshold:.15});
+document.querySelectorAll('.rv').forEach(function(el){io.observe(el)});
+
+// dashboard
+var M=[{n:'TSH',u:'mUI/L',lo:.4,hi:4,max:10},{n:'T3',u:'pg/mL',lo:2.3,hi:4.2,max:6},{n:'T4 livre',u:'ng/dL',lo:.9,hi:1.7,max:3}];
+var P={normal:{t:'Eutireoidismo: leitura dentro do esperado',v:[1.8,3.1,1.3],sy:['Energia estável','Sono e humor regulares','Peso estável'],rc:['Mantenha o monitoramento periódico','Leve o histórico do app às consultas de rotina']},
+hipo:{t:'Alerta de hipotireoidismo: TSH elevado, T4 reduzido',v:[8.9,1.9,.6],sy:['Cansaço e sonolência','Sensação de frio e pele seca','Ganho de peso e queda de cabelo','Constipação'],rc:['Procure um médico, de preferência endocrinologista','Confirme com exames laboratoriais de sangue','Evite iniciar qualquer tratamento por conta própria']},
+hiper:{t:'Alerta de hipertireoidismo: TSH suprimido, T4 elevado',v:[.08,5.4,2.5],sy:['Palpitações e ansiedade','Sensação de calor e suor excessivo','Perda de peso sem causa clara','Tremores e insônia'],rc:['Procure um médico em breve','Confirme com exames laboratoriais de sangue','Relate sintomas como palpitações ao profissional']}};
+function show(k){var p=P[k],h='';document.getElementById('pt').textContent=p.t;
+M.forEach(function(m,i){var v=p.v[i],st=v<m.lo?'Baixo':v>m.hi?'Alto':'Normal';
+h+='<div class="bm"><div class="t"><span>'+m.n+' · '+v+' '+m.u+'</span><span class="tag '+(st!=='Normal'?'x':'')+'">'+st+'</span></div><div class="track"><div class="band" style="left:'+m.lo/m.max*100+'%;width:'+(m.hi-m.lo)/m.max*100+'%"></div><div class="fill" data-w="'+Math.max(2,Math.min(100,v/m.max*100))+'"></div></div></div>'});
+document.getElementById('bars').innerHTML=h;
+document.getElementById('sy').innerHTML=p.sy.map(function(s){return'<li>'+s+'</li>'}).join('');
+document.getElementById('rc').innerHTML=p.rc.map(function(s){return'<li>'+s+'</li>'}).join('');
+requestAnimationFrame(function(){requestAnimationFrame(function(){document.querySelectorAll('.fill').forEach(function(f){f.style.width=f.dataset.w+'%'})})})}
+document.getElementById('tabs').addEventListener('click',function(e){var b=e.target.closest('.tab');if(!b)return;document.querySelectorAll('.tab').forEach(function(t){t.classList.remove('on')});b.classList.add('on');show(b.dataset.k)});
+show('normal');
+
+// 3D
+(function(){
+var st=0,prog=0,inserted=false,busy=false,tele=document.getElementById('tele');
+function rr(w,h,r,d,b){var s=new THREE.Shape(),x=-w/2,y=-h/2,P=Math.PI;s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.absarc(x+w-r,y+r,r,-P/2,0);s.lineTo(x+w,y+h-r);s.absarc(x+w-r,y+h-r,r,0,P/2);s.lineTo(x+r,y+h);s.absarc(x+r,y+h-r,r,P/2,P);s.lineTo(x,y+r);s.absarc(x+r,y+r,r,P,P*1.5);
+var g=new THREE.ExtrudeGeometry(s,{depth:d,bevelEnabled:true,bevelSize:b,bevelThickness:b,bevelSegments:4,curveSegments:14});g.translate(0,0,-d/2);return g}
+function rp(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
+function flower(c,cx,cy,r,col){c.fillStyle=col;for(var i=0;i<5;i++){c.save();c.translate(cx,cy);c.rotate(i*Math.PI*2/5);c.beginPath();c.ellipse(0,-r*.55,r*.3,r*.55,0,0,7);c.fill();c.restore()}c.fillStyle='#fff';c.beginPath();c.arc(cx,cy,r*.18,0,7);c.fill()}
+var sc=document.createElement('canvas');sc.width=760;sc.height=580;var c=sc.getContext('2d');
+function draw(){var pk='#F48FB1';c.clearRect(0,0,760,580);c.fillStyle='#141414';rp(c,0,0,760,580,46);c.fill();c.strokeStyle=pk;c.lineWidth=5;rp(c,16,16,728,548,34);c.stroke();
+flower(c,150,125,62,pk);c.fillStyle='#fff';c.font='800 62px Inter,Arial,sans-serif';c.textAlign='left';c.fillText('Flora Scan',240,128);c.font='500 40px Inter,Arial,sans-serif';c.fillStyle=pk;c.fillText('Early',242,176);
+var L=['Amostra','Análise','Resultado'],X=[190,380,570];
+for(var i=0;i<3;i++){var on=st>=i+1||(st===0&&i===0),x=X[i],y=290;c.strokeStyle=on?pk:'#555';c.lineWidth=4;c.beginPath();c.arc(x,y,56,0,7);c.stroke();
+if(st===1&&i===1){c.fillStyle='rgba(244,143,177,.25)';c.fill()}
+c.fillStyle=on?pk:'#888';c.strokeStyle=c.fillStyle;
+if(i===0){var g=c.createLinearGradient(x,y-26,x,y+26);g.addColorStop(0,'#7fb8ff');g.addColorStop(1,pk);c.fillStyle=g;c.beginPath();c.moveTo(x,y-28);c.bezierCurveTo(x+28,y+2,x+24,y+28,x,y+28);c.bezierCurveTo(x-24,y+28,x-28,y+2,x,y-28);c.fill()}
+if(i===1){c.lineWidth=5;for(var k=1;k<=3;k++){c.beginPath();c.arc(x-16,y+14,k*13,-1.35,-.2);c.stroke()}c.beginPath();c.arc(x-16,y+14,5,0,7);c.fill()}
+if(i===2){c.lineWidth=4;rp(c,x-22,y-28,44,56,6);c.stroke();c.fillRect(x-10,y-34,20,10);c.fillRect(x-12,y-6,24,4);c.fillRect(x-12,y+6,24,4);c.fillRect(x-12,y+18,14,4)}
+c.fillStyle=on?'#fff':'#999';c.font='600 26px Inter,Arial,sans-serif';c.textAlign='center';c.fillText(L[i],x,388)}
+c.fillStyle=st===2?pk:'#fff';c.font='500 30px Inter,Arial,sans-serif';c.textAlign='center';
+c.fillText(st===0?'Pronto para iniciar o ensaio':st===1?'Analisando amostra… '+Math.round(prog)+'%':'Resultado disponível',380,446);
+if(st===1){c.fillStyle='#333';rp(c,200,462,360,8,4);c.fill();c.fillStyle=pk;rp(c,200,462,Math.max(8,360*prog/100),8,4);c.fill()}
+c.save();if(st>=1){c.shadowColor=pk;c.shadowBlur=36}c.fillStyle=st>=1?'#F48FB1':'#c0728f';c.beginPath();c.arc(380,525,24,0,7);c.fill();c.restore();
+c.strokeStyle='#fff';c.lineWidth=4;c.beginPath();c.arc(380,525,10,-1.2,4.35);c.stroke();c.beginPath();c.moveTo(380,512);c.lineTo(380,525);c.stroke();
+tx.needsUpdate=true}
+var tx=new THREE.CanvasTexture(sc);tx.anisotropy=8;
+var pc=document.createElement('canvas');pc.width=300;pc.height=560;var q=pc.getContext('2d');
+q.fillStyle='#141414';rp(q,0,0,300,560,40);q.fill();flower(q,150,120,70,'#F48FB1');q.fillStyle='#fff';q.textAlign='center';q.font='800 44px Arial,sans-serif';q.fillText('Flora Scan',150,265);q.fillStyle='#F48FB1';q.font='500 38px Arial,sans-serif';q.fillText('Early',150,312);q.strokeStyle='#F48FB1';q.lineWidth=4;rp(q,10,10,280,540,32);q.stroke();
+var ptx=new THREE.CanvasTexture(pc);
+
+var W=document.getElementById('stage'),R=new THREE.WebGLRenderer({antialias:true,alpha:true});R.setPixelRatio(Math.min(devicePixelRatio,2));W.appendChild(R.domElement);
+var S=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,.1,50);cam.position.set(3.4,1.4,7.4);
+S.add(new THREE.AmbientLight(0xffffff,.85));var dl=new THREE.DirectionalLight(0xffffff,.9);dl.position.set(3,5,6);S.add(dl);
+var pl=new THREE.PointLight(0xF48FB1,0,6);pl.position.set(0,.2,1.6);S.add(pl);
+var ctl=new THREE.OrbitControls(cam,R.domElement);ctl.enableDamping=true;ctl.minDistance=4;ctl.maxDistance=11;ctl.enablePan=false;ctl.autoRotate=true;ctl.autoRotateSpeed=.8;ctl.addEventListener('start',function(){ctl.autoRotate=false});
+var model=new THREE.Group();S.add(model);
+var white=new THREE.MeshStandardMaterial({color:0xF8F8F8,roughness:.75,metalness:0});
+var base=new THREE.Mesh(rr(2.4,2.4,.5,1,.06),white);model.add(base);
+var scr=new THREE.Mesh(new THREE.PlaneGeometry(1.9,1.45),new THREE.MeshBasicMaterial({map:tx}));scr.position.set(0,.34,.575);model.add(scr);
+var seam=new THREE.Mesh(new THREE.BoxGeometry(2.4,.02,.02),new THREE.MeshBasicMaterial({color:0xDDD5D9}));seam.position.set(0,-.5,.565);model.add(seam);
+var slot=new THREE.Mesh(new THREE.PlaneGeometry(1.1,.3),new THREE.MeshBasicMaterial({color:0x1A1618}));slot.position.set(0,-.88,.572);model.add(slot);
+var sg=new THREE.Group(),sb=new THREE.Mesh(rr(.7,.28,.12,2,.03),white);sg.add(sb);
+var cap=new THREE.Mesh(rr(.76,.34,.14,.5,.03),new THREE.MeshStandardMaterial({color:0xEDE7EA,roughness:.7}));cap.position.z=1.2;sg.add(cap);
+var pn=new THREE.Mesh(new THREE.PlaneGeometry(.58,1.08),new THREE.MeshBasicMaterial({map:ptx}));pn.rotation.x=-Math.PI/2;pn.position.set(0,.176,-.05);sg.add(pn);
+var tg={x:2.7,y:-.88,z:1.4,r:.5};sg.position.set(tg.x,tg.y,tg.z);sg.rotation.y=tg.r;model.add(sg);
+var sh=document.createElement('canvas');sh.width=sh.height=128;var sx=sh.getContext('2d'),gr=sx.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'rgba(236,107,154,.35)');gr.addColorStop(1,'rgba(236,107,154,0)');sx.fillStyle=gr;sx.fillRect(0,0,128,128);
+var shd=new THREE.Mesh(new THREE.PlaneGeometry(5,5),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(sh),transparent:true,depthWrite:false}));shd.rotation.x=-Math.PI/2;shd.position.y=-1.9;S.add(shd);
+
+function size(){var w=W.clientWidth,h=W.clientHeight;if(!w||!h)return;R.setSize(w,h,false);cam.aspect=w/h;cam.position.z=w/h<.9?9.4:7.4;cam.updateProjectionMatrix()}
+new ResizeObserver(size).observe(W);size();
+var t0=performance.now();
+function loop(){var t=(performance.now()-t0)/1000;model.position.y=Math.sin(t*1.3)*.07;
+['x','y','z'].forEach(function(a){sg.position[a]+=(tg[a]-sg.position[a])*.07});sg.rotation.y+=(tg.r-sg.rotation.y)*.07;
+pl.intensity+=((st>=1?1.6+Math.sin(t*5)*.4:0)-pl.intensity)*.1;ctl.update();R.render(S,cam);requestAnimationFrame(loop)}
+draw();loop();
+
+var bI=document.getElementById('bIns'),bS=document.getElementById('bSim');
+function setT(s){tele.textContent=s}
+function insert(){if(busy)return;busy=true;
+if(!inserted){setT('● Inserindo cartucho');tg={x:0,y:-.88,z:2.4,r:0};setTimeout(function(){tg.z=1.2},900);setTimeout(function(){inserted=true;busy=false;bI.textContent='Remover Cartucho';setT('● Cartucho detectado')},1900)}
+else{st=0;prog=0;draw();setT('● Removendo cartucho');tg.z=2.4;setTimeout(function(){tg={x:2.7,y:-.88,z:1.4,r:.5};inserted=false;busy=false;bI.textContent='Inserir Cartucho';setT('● Dispositivo em espera')},900)}}
+function sim(){if(busy||st===1)return;var go=function(){st=1;prog=0;setT('● Análise em andamento');var iv=setInterval(function(){prog+=2.5;if(prog>=100){clearInterval(iv);prog=100;st=2;setT('● Resultado disponível')}draw()},90)};
+if(!inserted){insert();setTimeout(go,2100)}else{st=0;go()}}
+bI.onclick=insert;bS.onclick=sim;
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(draw);
+})();
+</script>
+</body>
+</html>
