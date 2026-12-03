@@ -1,11 +1,18 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Flora Scan Early</title>
+
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/styles.css">
+
+<!-- Configuração PWA -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#ffffff">
+
 </head>
 <body>
 <nav><div class="wrap"><a class="logo" href="#top"><i></i>Flora Scan Early</a>
@@ -34,8 +41,8 @@
 <div class="auth-copy rv">
 <span class="badge"><b></b>Flora Scan Early · sua conta</span>
 <h2>Seu cuidado conectado <em>começa aqui</em></h2>
-<p>Acesse seu histórico ou crie sua conta para conectar o dispositivo Flora Scan. Use a etiqueta NFC exclusiva ou leia o QR Code do dispositivo.</p>
-<ul class="auth-points"><li>Histórico de leituras em um só lugar</li><li>Vínculo por UID NFC exclusivo do dispositivo</li><li>Seus dados de saúde sempre com você</li></ul>
+<p>Acesse seu histórico ou crie sua conta. Depois do login, conecte o dispositivo Flora Scan lendo seu QR Code.</p>
+<ul class="auth-points"><li>Histórico de leituras em um só lugar</li><li>Login sem precisar do dispositivo</li><li>Conecte seu Flora Scan depois de entrar</li></ul>
 </div>
 <div class="auth-card rv">
 <h3 id="authTitle">Boas-vindas de volta</h3>
@@ -58,28 +65,42 @@
 <label for="authPassword">Senha</label>
 <input id="authPassword" name="password" type="password" autocomplete="current-password" placeholder="Digite sua senha" minlength="8" required>
 </div>
-<div class="auth-field" id="deviceField">
-<label for="deviceId">UID da etiqueta NFC</label>
-<div class="device-entry">
-<input id="deviceId" name="deviceId" type="text" autocomplete="off" placeholder="Ex.: 04A1B2C3D4E5F6" minlength="8" maxlength="20" pattern="([0-9A-Fa-f]{8}|[0-9A-Fa-f]{14}|[0-9A-Fa-f]{20})" required>
-<button class="scan-btn" id="scanQr" type="button">▦ Ler QR Code</button>
-</div>
-<p class="camera-status">Aproxime a etiqueta do leitor RC522 para registrá-la. Em seguida, toque a etiqueta com o celular: o link NFC abrirá o cadastro já preenchido com o UID exclusivo.</p>
-<label for="pairingCode">Código de pareamento</label>
-<input id="pairingCode" name="pairingCode" type="text" autocomplete="one-time-code" placeholder="Código fornecido junto ao dispositivo" minlength="22" maxlength="22" pattern="[A-Za-z0-9_\x2D]{22}" required>
-<p class="camera-status">O código é de uso único, expira em 24 horas e deve ser obtido por um canal separado da etiqueta NFC.</p>
-<div class="camera-box" id="cameraBox" hidden>
-<video id="qrVideo" playsinline muted aria-label="Visualização da câmera para ler o QR Code"></video>
-<p class="camera-status" id="cameraStatus" aria-live="polite">Aponte a câmera para o QR Code do dispositivo.</p>
-<button class="camera-close" id="closeCamera" type="button">Fechar câmera</button>
-</div>
-</div>
 </div>
 <button class="btn auth-submit" id="authSubmit" type="submit">Entrar</button>
 <p class="auth-message" id="authMessage" role="status" aria-live="polite"></p>
 </form>
 <button class="btn o auth-submit" id="authLogout" type="button" hidden>Sair da conta</button>
-<p class="auth-note">O UID NFC só pode ser vinculado uma vez e precisa ter sido reconhecido pelo leitor do FloraScan.</p>
+<div class="device-panel" id="devicePanel" hidden>
+<h4 id="deviceTitle">Conecte seu dispositivo</h4>
+<p class="device-description" id="deviceDescription">Sua conta funciona sem dispositivo. Você pode conectar um Flora Scan depois, se quiser.</p>
+<button class="btn o auth-submit" id="startDevicePairing" type="button">Conectar dispositivo (opcional)</button>
+<div id="deviceRegistration">
+<div class="auth-field">
+<label for="deviceId">UID da etiqueta NFC</label>
+<input id="deviceId" name="deviceId" type="text" autocomplete="off" placeholder="Ex.: 04A1B2C3D4E5F6" minlength="8" maxlength="20" pattern="([0-9A-Fa-f]{8}|[0-9A-Fa-f]{14}|[0-9A-Fa-f]{20})" required>
+<p class="camera-status">A leitura do QR Code é opcional. Você também pode digitar o UID acima; vincular o dispositivo não é necessário para usar sua conta.</p>
+</div>
+<div class="camera-box" id="cameraBox">
+<h5>Leitor de QR Code <span>(opcional)</span></h5>
+<div class="camera-preview">
+<video id="qrVideo" playsinline muted aria-label="Visualização da câmera para ler o QR Code"></video>
+<p class="camera-placeholder" id="cameraPlaceholder">A pré-visualização da câmera aparecerá aqui.</p>
+</div>
+<p class="camera-status" id="cameraStatus" aria-live="polite">A câmera está desligada. Clique abaixo para iniciar a leitura.</p>
+<button class="scan-btn" id="scanQr" type="button">Abrir câmera e ler QR Code</button>
+<button class="camera-close" id="closeCamera" type="button">Parar câmera</button>
+</div>
+<div class="auth-field">
+<label for="pairingCode">Código de pareamento</label>
+<input id="pairingCode" name="pairingCode" type="text" autocomplete="one-time-code" placeholder="Código fornecido junto ao dispositivo" minlength="22" maxlength="22" pattern="[A-Za-z0-9_\x2D]{22}" required>
+<p class="camera-status">O código é de uso único, expira em 24 horas e deve ser obtido por um canal separado do QR Code.</p>
+</div>
+<button class="btn auth-submit" id="pairDevice" type="button">Vincular dispositivo</button>
+<button class="camera-close device-cancel" id="cancelDevicePairing" type="button">Agora não</button>
+</div>
+<p class="auth-message" id="deviceMessage" role="status" aria-live="polite"></p>
+</div>
+<p class="auth-note">Cada conta pode vincular um dispositivo. O UID NFC só pode ser usado uma vez.</p>
 </div>
 </div></section>
 
@@ -136,7 +157,6 @@
 <p class="warn"><b>Aviso médico:</b> o Flora Scan Early é um dispositivo de triagem e monitoramento. Ele não substitui exames laboratoriais definitivos nem a avaliação de um profissional de saúde. Os dados desta página são simulações ilustrativas.</p>
 <div class="fl"><a href="#como">Como funciona</a><a href="#sim">Simulador</a><a href="#specs">Especificações</a><a href="#top">Voltar ao topo</a></div>
 </div></footer>
-
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js" defer></script>

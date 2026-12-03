@@ -55,13 +55,13 @@ O firmware deve publicar o UID da etiqueta lido pelo RC522, em hexadecimal sem s
 }
 ```
 
-O webhook cria uma etiqueta NFC não vinculada ou atualiza seu último reconhecimento. A etiqueta NTAG213 deve ser gravada com uma URL única que contenha o mesmo UID:
+O webhook cria uma etiqueta NFC não vinculada ou atualiza seu último reconhecimento. A etiqueta NTAG213 pode ser gravada com uma URL única que contenha o mesmo UID:
 
 ```text
 https://flora-scan-seven.vercel.app/?device_uid=04A1B2C3D4E5F6#acesso
 ```
 
-Ao tocar a etiqueta com o celular, o link abre o formulário de cadastro com o UID preenchido. O usuário só consegue concluir o cadastro se o UID já tiver sido observado pelo webhook RFID e ainda não estiver vinculado. O formulário também aceita a digitação do UID ou leitura de QR Code com esse UID/link.
+O usuário pode criar a conta e entrar sem um dispositivo. Depois do login, a área da conta permite ler o QR Code ou digitar o UID e informar o código de pareamento para vincular o dispositivo. O QR Code pode conter o UID diretamente ou a URL NFC acima. O vínculo só é aceito se o UID já tiver sido observado pelo webhook RFID, ainda não estiver vinculado e o código estiver válido. O código de pareamento continua sendo entregue separadamente e não deve ser gravado no QR Code.
 
 ### Provisionamento do código de pareamento
 
@@ -101,7 +101,8 @@ Rotas:
 - `GET /api/florascan/leituras`: retorna a leitura mais recente para o painel.
 - `POST /api/florascan/rfid`: recebe e registra UIDs autenticados do tópico RFID.
 - `POST /api/florascan/pairing-code`: emite um código de uso único, autenticado por `FLORASCAN_PAIRING_ADMIN_SECRET`.
-- `POST /api/auth/register` e `POST /api/auth/login`: cadastro e autenticação.
+- `POST /api/auth/register` e `POST /api/auth/login`: cadastro e autenticação sem exigir dispositivo.
+- `POST /api/auth/device`: vincula um dispositivo à conta autenticada usando UID e código de pareamento.
 - `GET /api/auth/me` e `POST /api/auth/logout`: consulta e encerramento da sessão.
 
 O guia consolidado descreve o evento RFID com `url` genérica, que não identifica a etiqueta. O firmware precisa ser atualizado para publicar `uid` e incluir `device_uid` nos eventos de leitura antes que o pareamento e a associação de leituras funcionem. O firmware PlatformIO citado no guia (`nerdwork/FloraScan`) não está incluído neste workspace; por isso, este repositório documenta o novo contrato e implementa os endpoints, mas não altera nem valida o código do ESP32.
@@ -128,7 +129,7 @@ O UID RFID é identificador, não segredo criptográfico: etiquetas podem ser co
 - `florascan_readings`: eventos MQTT com `evento_id` único, valores do sensor, classificação, modo, flag de simulação e horário UTC.
 - Senhas são derivadas com `scrypt`; o navegador recebe apenas um cookie `HttpOnly`, `SameSite=Lax`.
 
-O cadastro associa o UID previamente reconhecido à conta e impede que uma etiqueta já vinculada seja reivindicada novamente. O backend local mantém o vínculo em `nfc_tags` e `devices`; no PostgreSQL, as funções serverless usam as tabelas `users`, `devices`, `sessions`, `florascan_nfc_tags` e `florascan_readings`. Em produção, use HTTPS, defina `NODE_ENV=production` para habilitar o atributo `Secure` do cookie local e adicione um código de pareamento secreto se for necessário comprovar a posse com segurança.
+O vínculo do dispositivo associa o UID previamente reconhecido à conta autenticada e impede que uma etiqueta já vinculada seja reivindicada novamente. Cada conta pode vincular um dispositivo. O backend local mantém o vínculo em `nfc_tags` e `devices`; no PostgreSQL, as funções serverless usam as tabelas `users`, `devices`, `sessions`, `florascan_nfc_tags` e `florascan_readings`. Em produção, use HTTPS, defina `NODE_ENV=production` para habilitar o atributo `Secure` do cookie local e adicione um código de pareamento secreto se for necessário comprovar a posse com segurança.
 
 ## Testes
 

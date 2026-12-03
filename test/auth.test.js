@@ -44,14 +44,6 @@ test('cadastro, login, sessão persistida e logout', async (t) => {
     });
   }
 
-  const unrecognizedTagRegistration = await post('/api/auth/register', {
-    name: 'Maria Silva',
-    email: 'maria@example.com',
-    password: 'senha-segura-123',
-    deviceId: '04A1B2C3D4E5F6'
-  });
-  assert.equal(unrecognizedTagRegistration.status, 400);
-
   const registeredTag = await post('/api/florascan/rfid', {
     tipo: 'rfid',
     uid: '04:a1:b2:c3:d4:e5:f6'
@@ -70,29 +62,37 @@ test('cadastro, login, sessão persistida e logout', async (t) => {
   const { pairing_code: pairingCode } = await pairingCodeResponse.json();
   assert.match(pairingCode, /^[A-Za-z0-9_-]{22}$/);
 
-  const invalidPairingCode = await post('/api/auth/register', {
-    name: 'Maria Silva',
-    email: 'maria@example.com',
-    password: 'senha-segura-123',
-    deviceId: '04A1B2C3D4E5F6',
-    pairingCode: 'a'.repeat(22)
-  });
-  assert.equal(invalidPairingCode.status, 400);
-
   const registration = await post('/api/auth/register', {
     name: 'Maria Silva',
     email: 'maria@example.com',
-    password: 'senha-segura-123',
-    deviceId: '04A1B2C3D4E5F6',
-    pairingCode
+    password: 'senha-segura-123'
   });
   assert.equal(registration.status, 201);
   const registrationBody = await registration.json();
   assert.equal(registrationBody.user.name, 'Maria Silva');
-  assert.equal(registrationBody.user.deviceId, '04A1B2C3D4E5F6');
+  assert.equal(registrationBody.user.deviceId, null);
   const cookie = registration.headers.get('set-cookie').split(';')[0];
   assert.match(registration.headers.get('set-cookie'), /HttpOnly/);
   assert.match(registration.headers.get('set-cookie'), /SameSite=Lax/);
+
+  const unauthenticatedPairing = await post('/api/auth/device', {
+    deviceId: '04A1B2C3D4E5F6',
+    pairingCode
+  });
+  assert.equal(unauthenticatedPairing.status, 401);
+
+  const invalidPairingCode = await post('/api/auth/device', {
+    deviceId: '04A1B2C3D4E5F6',
+    pairingCode: 'a'.repeat(22)
+  }, cookie);
+  assert.equal(invalidPairingCode.status, 400);
+
+  const pairing = await post('/api/auth/device', {
+    deviceId: '04A1B2C3D4E5F6',
+    pairingCode
+  }, cookie);
+  assert.equal(pairing.status, 200);
+  assert.equal((await pairing.json()).user.deviceId, '04A1B2C3D4E5F6');
 
   const database = new Database(path.join(directory, 'test.sqlite'), { readonly: true });
   const storedUser = database.prepare('SELECT password_hash FROM users WHERE email = ?')
@@ -120,19 +120,21 @@ test('cadastro, login, sessão persistida e logout', async (t) => {
   const duplicate = await post('/api/auth/register', {
     name: 'Outra Pessoa',
     email: 'MARIA@example.com',
-    password: 'senha-segura-123',
-    deviceId: '04A1B2C3D4E5F6',
-    pairingCode
+    password: 'senha-segura-123'
   });
   assert.equal(duplicate.status, 409);
 
-  const reusedPairingCode = await post('/api/auth/register', {
+  const secondAccount = await post('/api/auth/register', {
     name: 'Outra Pessoa',
     email: 'outra@example.com',
-    password: 'senha-segura-123',
+    password: 'senha-segura-123'
+  });
+  assert.equal(secondAccount.status, 201);
+  const secondCookie = secondAccount.headers.get('set-cookie').split(';')[0];
+  const reusedPairingCode = await post('/api/auth/device', {
     deviceId: '04A1B2C3D4E5F6',
     pairingCode
-  });
+  }, secondCookie);
   assert.equal(reusedPairingCode.status, 409);
 
   const wrongPassword = await post('/api/auth/login', {

@@ -5,9 +5,14 @@
   var nameField = document.getElementById('nameField');
   var nameInput = document.getElementById('authName');
   var password = document.getElementById('authPassword');
-  var deviceField = document.getElementById('deviceField');
   var deviceInput = document.getElementById('deviceId');
   var pairingCodeInput = document.getElementById('pairingCode');
+  var devicePanel = document.getElementById('devicePanel');
+  var deviceRegistration = document.getElementById('deviceRegistration');
+  var startDevicePairing = document.getElementById('startDevicePairing');
+  var deviceTitle = document.getElementById('deviceTitle');
+  var deviceDescription = document.getElementById('deviceDescription');
+  var deviceMessage = document.getElementById('deviceMessage');
   var title = document.getElementById('authTitle');
   var subtitle = document.getElementById('authSubtitle');
   var submit = document.getElementById('authSubmit');
@@ -15,6 +20,7 @@
   var message = document.getElementById('authMessage');
   var cameraBox = document.getElementById('cameraBox');
   var cameraStatus = document.getElementById('cameraStatus');
+  var cameraPlaceholder = document.getElementById('cameraPlaceholder');
   var video = document.getElementById('qrVideo');
   var stream = null;
   var scanFrame = 0;
@@ -23,6 +29,29 @@
   function showMessage(text, isError) {
     message.textContent = text;
     message.classList.toggle('error', Boolean(isError));
+  }
+
+  function showDeviceMessage(text, isError) {
+    deviceMessage.textContent = text;
+    deviceMessage.classList.toggle('error', Boolean(isError));
+  }
+
+  async function readApiResponse(response, endpoint) {
+    var body = await response.text();
+    var result;
+    try {
+      result = JSON.parse(body);
+    } catch {
+      throw new Error(
+        'O servidor respondeu com uma página HTML (HTTP ' + response.status +
+        ') em ' + endpoint + '. Publique a versão atual do Flora Scan e tente novamente.'
+      );
+    }
+
+    if (!response.ok) {
+      throw new Error(result.error || 'A solicitação falhou (HTTP ' + response.status + ').');
+    }
+    return result;
   }
 
   function normalizeDeviceUid(value) {
@@ -56,7 +85,8 @@
       stream = null;
     }
     video.srcObject = null;
-    cameraBox.hidden = true;
+    cameraPlaceholder.hidden = false;
+    cameraBox.classList.remove('camera-active');
   }
 
   function setMode(next) {
@@ -65,12 +95,9 @@
     nameField.hidden = !registering;
     nameInput.required = registering;
     password.autocomplete = registering ? 'new-password' : 'current-password';
-    deviceField.hidden = !registering;
-    deviceInput.required = registering;
-    pairingCodeInput.required = registering;
     title.textContent = registering ? 'Crie sua conta' : 'Boas-vindas de volta';
     subtitle.textContent = registering
-      ? 'Preencha seus dados e conecte seu dispositivo.'
+      ? 'Crie sua conta agora. Você poderá conectar o dispositivo depois.'
       : 'Entre para continuar acompanhando sua jornada.';
     submit.textContent = registering ? 'Criar conta' : 'Entrar';
     document.getElementById('loginTab').setAttribute('aria-selected', String(!registering));
@@ -83,11 +110,18 @@
     form.hidden = true;
     tabs.hidden = true;
     logout.hidden = false;
+    devicePanel.hidden = false;
     title.textContent = 'Olá, ' + user.name;
-    subtitle.textContent = user.deviceId
-      ? 'Dispositivo conectado: ' + user.deviceId
-      : 'Sua conta Flora Scan está conectada.';
-    showMessage('Login realizado com sucesso.', false);
+    subtitle.textContent = 'Sua conta Flora Scan está conectada.';
+    deviceRegistration.hidden = true;
+    startDevicePairing.hidden = Boolean(user.deviceId);
+    deviceTitle.textContent = user.deviceId ? 'Dispositivo conectado' : 'Sua conta está pronta';
+    deviceDescription.textContent = user.deviceId
+      ? 'UID NFC vinculado: ' + user.deviceId
+      : 'Você já pode usar sua conta. Conectar o Flora Scan é opcional e pode ser feito agora ou depois.';
+    deviceInput.required = false;
+    pairingCodeInput.required = false;
+    showDeviceMessage(user.deviceId ? '' : 'Conta conectada sem dispositivo.', false);
   }
 
   setMode('login');
@@ -99,8 +133,7 @@
   );
   if (linkedUid) {
     deviceInput.value = linkedUid;
-    setMode('register');
-    showMessage('Etiqueta NFC identificada. Confira o UID para criar sua conta.', false);
+    showMessage('Etiqueta identificada. Entre ou crie sua conta para vinculá-la.', false);
   }
 
   document.querySelectorAll('.auth-tab').forEach(function (tab) {
@@ -121,11 +154,7 @@
       password: password.value
     };
 
-    if (mode === 'register') {
-      payload.name = nameInput.value.trim();
-      payload.deviceId = deviceInput.value.trim();
-      payload.pairingCode = pairingCodeInput.value.trim();
-    }
+    if (mode === 'register') payload.name = nameInput.value.trim();
 
     try {
       var response = await fetch('/api/auth/' + mode, {
@@ -134,12 +163,7 @@
         credentials: 'same-origin',
         body: JSON.stringify(payload)
       });
-      var result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.error || 'Não foi possível concluir o acesso.');
-      }
-
+      var result = await readApiResponse(response, '/api/auth/' + mode);
       showSignedIn(result.user);
     } catch (error) {
       showMessage(
@@ -165,11 +189,68 @@
       form.hidden = false;
       tabs.hidden = false;
       logout.hidden = true;
+      devicePanel.hidden = true;
+      deviceRegistration.hidden = true;
+      startDevicePairing.hidden = false;
+      deviceInput.value = '';
+      pairingCodeInput.value = '';
       setMode('login');
     } catch (error) {
       showMessage(error.message, true);
     } finally {
       logout.disabled = false;
+    }
+  });
+
+  startDevicePairing.addEventListener('click', function () {
+    deviceRegistration.hidden = false;
+    startDevicePairing.hidden = true;
+    deviceInput.required = true;
+    pairingCodeInput.required = true;
+    deviceInput.focus();
+  });
+
+  document.getElementById('cancelDevicePairing').addEventListener('click', function () {
+    stopCamera();
+    deviceRegistration.hidden = true;
+    startDevicePairing.hidden = false;
+    deviceInput.required = false;
+    pairingCodeInput.required = false;
+    deviceInput.value = '';
+    pairingCodeInput.value = '';
+    showDeviceMessage('Tudo certo. Você pode conectar o dispositivo depois.', false);
+  });
+
+  document.getElementById('pairDevice').addEventListener('click', async function () {
+    if (!deviceInput.reportValidity() || !pairingCodeInput.reportValidity()) return;
+
+    var pairButton = document.getElementById('pairDevice');
+    pairButton.disabled = true;
+    showDeviceMessage('Vinculando dispositivo…', false);
+    try {
+      var response = await fetch('/api/auth/device', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          deviceId: deviceInput.value.trim(),
+          pairingCode: pairingCodeInput.value.trim()
+        })
+      });
+      var result = await readApiResponse(response, '/api/auth/device');
+      showSignedIn(result.user);
+      showDeviceMessage('Dispositivo vinculado com sucesso.', false);
+      deviceInput.value = '';
+      pairingCodeInput.value = '';
+    } catch (error) {
+      showDeviceMessage(
+        error instanceof TypeError
+          ? 'Não foi possível conectar ao servidor. Tente novamente.'
+          : error.message,
+        true
+      );
+    } finally {
+      pairButton.disabled = false;
     }
   });
 
@@ -192,9 +273,9 @@
           return;
         }
         deviceInput.value = uid;
+        stopCamera();
         cameraStatus.textContent = 'UID NFC lido. Confira e continue.';
         cameraStatus.classList.remove('error');
-        stopCamera();
         return;
       }
       scanFrame = requestAnimationFrame(function () {
@@ -208,12 +289,10 @@
 
   document.getElementById('scanQr').addEventListener('click', function () {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      cameraBox.hidden = false;
       showCameraError('A leitura pela câmera não está disponível neste navegador. Digite o ID manualmente.');
       return;
     }
     if (!('BarcodeDetector' in window)) {
-      cameraBox.hidden = false;
       showCameraError('Este navegador não oferece leitura de QR Code pela câmera. Digite o ID manualmente.');
       return;
     }
@@ -222,14 +301,13 @@
     try {
       detector = new BarcodeDetector({ formats: ['qr_code'] });
     } catch {
-      cameraBox.hidden = false;
       showCameraError('Não foi possível iniciar a leitura de QR Code neste navegador.');
       return;
     }
 
-    cameraBox.hidden = false;
     cameraStatus.textContent = 'Solicitando acesso à câmera…';
     cameraStatus.classList.remove('error');
+    cameraPlaceholder.hidden = true;
     navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: 'environment' } },
       audio: false
@@ -243,6 +321,7 @@
       stream = cameraStream;
       video.srcObject = stream;
       return video.play().then(function () {
+        cameraBox.classList.add('camera-active');
         cameraStatus.textContent = 'Aponte a câmera para o QR Code do dispositivo.';
         scanWithDetector(detector);
       });
@@ -254,19 +333,24 @@
         stream = null;
       }
       video.srcObject = null;
+      cameraPlaceholder.hidden = false;
+      cameraBox.classList.remove('camera-active');
       showCameraError('A câmera não pôde ser acessada. Verifique a permissão ou digite o ID manualmente.');
     });
   });
 
-  document.getElementById('closeCamera').addEventListener('click', stopCamera);
+  document.getElementById('closeCamera').addEventListener('click', function () {
+    stopCamera();
+    cameraStatus.textContent = 'Câmera pausada. Você ainda pode digitar o UID manualmente.';
+    cameraStatus.classList.remove('error');
+  });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) stopCamera();
   });
 
   fetch('/api/auth/me', { credentials: 'same-origin' })
     .then(function (response) {
-      if (!response.ok) throw new Error('Não foi possível verificar a sessão.');
-      return response.json();
+      return readApiResponse(response, '/api/auth/me');
     })
     .then(function (result) {
       if (result.user) showSignedIn(result.user);

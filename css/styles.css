@@ -780,10 +780,31 @@ footer {
   box-shadow: 0 0 0 3px rgba(236, 107, 154, 0.14);
 }
 
-.device-entry {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
+.device-panel {
+  margin-top: 24px;
+  border: 1px solid var(--blush);
+  border-radius: 18px;
+  padding: 18px;
+  background: var(--off);
+}
+
+.device-panel[hidden],
+#deviceRegistration[hidden],
+#startDevicePairing[hidden] {
+  display: none;
+}
+
+.device-panel h4 {
+  margin: 0 0 8px;
+  font: 800 17px Syne, sans-serif;
+  text-transform: uppercase;
+}
+
+.device-description {
+  margin: 0 0 16px;
+  color: var(--mute);
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 .scan-btn {
@@ -812,17 +833,66 @@ footer {
   background: var(--off);
 }
 
-.camera-box[hidden],
 .auth-field[hidden] {
   display: none;
 }
 
+.camera-box h5 {
+  margin: 0;
+  font: 800 13px Syne, sans-serif;
+  text-transform: uppercase;
+}
+
+.camera-box h5 span {
+  color: var(--mute);
+  font: 500 11px Inter, sans-serif;
+  text-transform: none;
+}
+
+.camera-preview {
+  position: relative;
+  display: grid;
+  min-height: 220px;
+  overflow: hidden;
+  place-items: center;
+  border: 1px dashed #e2cbd4;
+  border-radius: 12px;
+  background:
+    linear-gradient(rgba(252, 228, 236, 0.6), rgba(252, 228, 236, 0.6)),
+    repeating-linear-gradient(45deg, #fff 0 10px, #fdf2f6 10px 20px);
+}
+
 .camera-box video {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  max-height: 230px;
-  border-radius: 10px;
-  background: #1a1618;
+  height: 100%;
   object-fit: cover;
+}
+
+.camera-placeholder {
+  z-index: 1;
+  max-width: 220px;
+  margin: 0;
+  color: var(--mute);
+  font-size: 13px;
+  text-align: center;
+}
+
+.camera-placeholder[hidden] {
+  display: none;
+}
+
+.camera-close {
+  display: none;
+}
+
+.camera-active .camera-close {
+  display: block;
+}
+
+.camera-box .scan-btn {
+  width: 100%;
 }
 
 .camera-status,
@@ -847,6 +917,11 @@ footer {
   cursor: pointer;
 }
 
+#cancelDevicePairing {
+  display: block;
+  margin: 12px auto 0;
+}
+
 .auth-submit {
   width: 100%;
   margin-top: 20px;
@@ -854,7 +929,8 @@ footer {
 
 form[hidden],
 .auth-tabs[hidden],
-#authLogout[hidden] {
+#authLogout[hidden],
+#devicePanel[hidden] {
   display: none;
 }
 
@@ -920,10 +996,6 @@ form[hidden],
 
   .auth-section {
     padding: 52px 0;
-  }
-
-  .device-entry {
-    grid-template-columns: 1fr;
   }
 
   .scan-btn {

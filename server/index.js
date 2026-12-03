@@ -219,18 +219,20 @@ function validateCredentials(body, registering) {
   if (!registering) return { email, password };
 
   const name = typeof body.name === 'string' ? body.name.trim() : '';
-  const deviceId = normalizeNfcUid(body.deviceId);
   if (name.length < 2 || name.length > 100) {
     throw new HttpError(400, 'Informe seu nome (de 2 a 100 caracteres).');
   }
-  if (!deviceId) {
-    throw new HttpError(400, 'Informe um UID NFC hexadecimal válido.');
-  }
+  return { email, password, name };
+}
+
+function validateDeviceCredentials(body) {
+  const deviceId = normalizeNfcUid(body.deviceId);
+  if (!deviceId) throw new HttpError(400, 'Informe um UID NFC hexadecimal válido.');
   const pairingCode = typeof body.pairingCode === 'string' ? body.pairingCode.trim() : '';
   if (!/^[A-Za-z0-9_-]{22}$/.test(pairingCode)) {
     throw new HttpError(400, 'Informe o código de pareamento válido recebido com o dispositivo.');
   }
-  return { email, password, name, deviceId, pairingCode };
+  return { deviceId, pairingCode };
 }
 
 async function hashPassword(password, salt) {
@@ -351,20 +353,57 @@ function createApplication(options = {}) {
     const salt = crypto.randomBytes(16);
     const passwordHash = await hashPassword(credentials.password, salt);
     const createdAt = new Date().toISOString();
-    let userId;
+    let result;
+    try {
+      result = db.prepare(`
+        INSERT INTO users (name, email, password_salt, password_hash, created_at)
+        VALUES (?, ?, ?, ?, ?)
+      `).run(
+        credentials.name,
+        credentials.email,
+        salt.toString('hex'),
+        passwordHash.toString('hex'),
+        createdAt
+      );
+    } catch (error) {
+      if (String(error.message).includes('UNIQUE constraint failed')) {
+        throw new HttpError(409, 'Este e-mail já está vinculado a uma conta.');
+      }
+      throw error;
+    }
+
+    const userId = Number(result.lastInsertRowid);
+    await createSession(userId, request, response);
+    return {
+      id: userId,
+      name: credentials.name,
+      email: credentials.email,
+      deviceId: null
+    };
+  }
+
+  async function pairDevice(body, request) {
+    const credentials = validateDeviceCredentials(body);
+    const user = getCurrentUser(request);
+    if (!user) throw new HttpError(401, 'Entre na sua conta para vincular um dispositivo.');
 
     db.exec('BEGIN IMMEDIATE');
     try {
+      if (db.prepare('SELECT 1 FROM devices WHERE user_id = ?').get(user.id)) {
+        throw new HttpError(409, 'Esta conta já possui um dispositivo vinculado.');
+      }
+
       const tag = db.prepare(`
         SELECT user_id, pairing_code_hash, pairing_expires_at
         FROM nfc_tags WHERE uid = ?
       `).get(credentials.deviceId);
       if (!tag) {
-        throw new HttpError(400, 'Aproxime a etiqueta ao leitor FloraScan antes de criar a conta.');
+        throw new HttpError(400, 'Aproxime a etiqueta ao leitor FloraScan antes de vinculá-la.');
       }
       if (tag.user_id !== null) {
-        throw new HttpError(409, 'Esta etiqueta NFC já está vinculada a outra conta.');
+        throw new HttpError(409, 'Este dispositivo já está vinculado a outra conta.');
       }
+
       const submittedCodeHash = Buffer.from(hashPairingCode(credentials.pairingCode), 'hex');
       const storedCodeHash = tag.pairing_code_hash
         ? Buffer.from(tag.pairing_code_hash, 'hex')
@@ -377,17 +416,6 @@ function createApplication(options = {}) {
         throw new HttpError(400, 'Código inválido ou expirado. Solicite um novo código de pareamento.');
       }
 
-      const result = db.prepare(`
-        INSERT INTO users (name, email, password_salt, password_hash, created_at)
-        VALUES (?, ?, ?, ?, ?)
-      `).run(
-        credentials.name,
-        credentials.email,
-        salt.toString('hex'),
-        passwordHash.toString('hex'),
-        createdAt
-      );
-      userId = Number(result.lastInsertRowid);
       const claimedTag = db.prepare(`
         UPDATE nfc_tags
         SET user_id = ?, pairing_code_hash = NULL, pairing_expires_at = NULL
@@ -395,32 +423,31 @@ function createApplication(options = {}) {
           AND pairing_code_hash = ?
           AND pairing_expires_at > ?
       `).run(
-        userId,
+        user.id,
         credentials.deviceId,
         tag.pairing_code_hash,
         new Date().toISOString()
       );
       if (claimedTag.changes !== 1) {
-        throw new HttpError(409, 'Esta etiqueta NFC já está vinculada a outra conta.');
+        throw new HttpError(409, 'Este dispositivo já está vinculado ou o código expirou.');
       }
       db.prepare(`
         INSERT INTO devices (device_id, user_id, created_at)
         VALUES (?, ?, ?)
-      `).run(credentials.deviceId, userId, createdAt);
+      `).run(credentials.deviceId, user.id, new Date().toISOString());
       db.exec('COMMIT');
     } catch (error) {
       db.exec('ROLLBACK');
       if (String(error.message).includes('UNIQUE constraint failed')) {
-        throw new HttpError(409, 'Este e-mail ou dispositivo já está vinculado a uma conta.');
+        throw new HttpError(409, 'Este dispositivo já está vinculado a uma conta.');
       }
       throw error;
     }
 
-    await createSession(userId, request, response);
     return {
-      id: userId,
-      name: credentials.name,
-      email: credentials.email,
+      id: user.id,
+      name: user.name,
+      email: user.email,
       deviceId: credentials.deviceId
     };
   }
@@ -510,6 +537,15 @@ function createApplication(options = {}) {
           return sendJson(response, 200, { ok: true }, {
             'Set-Cookie': expiredSessionCookie(request)
           });
+        }
+
+        if (url.pathname === '/api/auth/device') {
+          if (request.method !== 'POST') {
+            return sendJson(response, 405, { error: 'Método não permitido.' }, { Allow: 'POST' });
+          }
+          checkRateLimit(request, rateLimits, Date.now());
+          const user = await pairDevice(await readJson(request), request);
+          return sendJson(response, 200, { user });
         }
 
         const authRoutes = new Map([
