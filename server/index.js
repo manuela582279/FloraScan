@@ -29,6 +29,7 @@ const DUMMY_PASSWORD_HASH = crypto.scryptSync(
 const PUBLIC_FILES = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
+  ['/manifest.json', ['manifest.json', 'application/manifest+json; charset=utf-8']],
   ['/css/styles.css', ['css/styles.css', 'text/css; charset=utf-8']],
   ['/js/auth.js', ['js/auth.js', 'text/javascript; charset=utf-8']],
   ['/js/readings.js', ['js/readings.js', 'text/javascript; charset=utf-8']],

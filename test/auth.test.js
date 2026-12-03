@@ -167,4 +167,9 @@ test('cadastro, login, sessão persistida e logout', async (t) => {
   const page = await fetch(baseUrl());
   assert.equal(page.status, 200);
   assert.match(await page.text(), /js\/auth\.js/);
+
+  const manifest = await fetch(`${baseUrl()}/manifest.json`);
+  assert.equal(manifest.status, 200);
+  assert.match(manifest.headers.get('content-type'), /application\/manifest\+json/);
+  assert.equal((await manifest.json()).name, 'FloraScan Early');
 });
