@@ -1,0 +1,13 @@
+
+{
+  "name": "FloraScan Early",
+  "short_name": "FloraScan",
+  "description": "Plataforma de acompanhamento FloraScan Early.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff"
+}
